@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Asistente</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-state="idle">
+<div class="app">
+  <div class="stage" id="stage">
+    <div class="char" id="char" data-mood="neutral">
+      <div class="ripple"></div>
+      <div class="ripple"></div>
+      <div class="halo"></div>
+      <div class="seat"></div>
+      <div class="lean" id="lean">
+        <div class="breath">
+          <div class="orb">
+            <div class="eyes" id="eyes">
+              <div class="eye l"><i></i></div>
+              <div class="eye r"><i></i></div>
+              <div class="mouth"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="bubble"><span id="sym"></span></div>
+      <div class="zzz">z Z z</div>
+    </div>
+    <div class="hello">¿En qué te ayudo?</div>
+    <div class="sub">Toca al personaje para hablar o escribe abajo</div>
+    <div class="status" id="status">toca para hablar</div>
+  </div>
+
+  <div class="messages" id="messages"></div>
+
+  <div class="dock">
+    <div class="error" id="error"></div>
+    <div class="menu" id="menu"></div>
+    <div class="composer">
+      <button class="ib mic" id="micBtn" title="Hablar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>
+      </button>
+      <input type="text" id="textInput" placeholder="Escribe un mensaje" autocomplete="off">
+      <button class="ib voice-btn" id="voiceBtn" title="Elegir voz">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
+        <span id="voiceLabel">Voz 3</span>
+      </button>
+      <button class="ib send" id="sendBtn" title="Enviar" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+<script src="expressions.js"></script>
+<script src="api.js"></script>
+<script src="character.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
