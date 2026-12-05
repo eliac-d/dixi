@@ -5,33 +5,34 @@ var finishType = null;
 var typeTimer = null;
 var isListeningNative = false;
 
-const Plugins = (window.Capacitor && window.Capacitor.Plugins) ? window.Capacitor.Plugins : {};
-const SpeechRecognition = Plugins.SpeechRecognition;
-const AppLauncher = Plugins.AppLauncher;
-const FloatingBubble = Plugins.FloatingBubble;
-const App = Plugins.App;
-const TextToSpeech = Plugins.TextToSpeech;
+var CapacitorPlugins = window.Capacitor && window.Capacitor.Plugins ? window.Capacitor.Plugins : {};
+var SpeechRecognition = CapacitorPlugins.SpeechRecognition;
+var AppLauncher = CapacitorPlugins.AppLauncher;
+var FloatingBubble = CapacitorPlugins.FloatingBubble;
+var App = CapacitorPlugins.App;
+var TextToSpeech = CapacitorPlugins.TextToSpeech;
 
-const statusEl = document.getElementById('status');
-const errorEl = document.getElementById('error');
-const messagesEl = document.getElementById('messages');
-const textInput = document.getElementById('textInput');
-const sendBtn = document.getElementById('sendBtn');
-const micBtn = document.getElementById('micBtn');
-const voiceBtn = document.getElementById('voiceBtn');
-const voiceLabel = document.getElementById('voiceLabel');
-const menu = document.getElementById('menu');
+var statusEl = document.getElementById('status');
+var errorEl = document.getElementById('error');
+var messagesEl = document.getElementById('messages');
+var textInput = document.getElementById('textInput');
+var sendBtn = document.getElementById('sendBtn');
+var micBtn = document.getElementById('micBtn');
+var voiceBtn = document.getElementById('voiceBtn');
+var voiceLabel = document.getElementById('voiceLabel');
+var menu = document.getElementById('menu');
 
 function setState(s) {
   window.state = s;
   document.body.dataset.state = s;
   if(statusEl) statusEl.textContent = { idle: 'toca para hablar', listening: 'escuchando…', thinking: 'pensando…', speaking: 'hablando…' }[s] || '';
   if(micBtn) micBtn.classList.toggle('on', s === 'listening');
-  touch();
-  if (s === 'thinking') startSymbols(); else stopSymbols();
-  if (s === 'listening') setMood('curious');
-  else if (mood === 'curious' && s !== 'listening') setMood(rest());
-  if (s === 'idle') look(0, 0);
+  if(typeof touch === 'function') touch();
+  if (s === 'thinking' && typeof startSymbols === 'function') startSymbols(); 
+  else if(typeof stopSymbols === 'function') stopSymbols();
+  if (s === 'listening' && typeof setMood === 'function') setMood('curious');
+  else if (typeof mood !== 'undefined' && mood === 'curious' && s !== 'listening' && typeof setMood === 'function') setMood(rest());
+  if (s === 'idle' && typeof look === 'function') look(0, 0);
 }
 
 function showError(msg) {
@@ -39,25 +40,25 @@ function showError(msg) {
   errorEl.textContent = msg;
   errorEl.classList.add('show');
   clearTimeout(showError._t);
-  showError._t = setTimeout(() => errorEl.classList.remove('show'), 4500);
-  setMood('sad', 2200);
+  showError._t = setTimeout(function() { errorEl.classList.remove('show'); }, 4500);
+  if(typeof setMood === 'function') setMood('sad', 2200);
 }
 
 async function startListeningNative() {
   if (state !== 'idle') return;
-  unlockAudio();
+  if(typeof unlockAudio === 'function') unlockAudio();
   finalTranscript = '';
   gotResult = false;
   setState('listening');
 
   if (!SpeechRecognition) {
-    showError('El plugin de micrófono no está instalado');
+    showError('El plugin de micrófono no está listo. Reinicia la app.');
     setState('idle');
     return;
   }
 
   try {
-    const permission = await SpeechRecognition.requestPermissions();
+    var permission = await SpeechRecognition.requestPermissions();
     if (permission.speechRecognition !== 'granted') {
       showError('Permiso de micrófono denegado');
       setState('idle');
@@ -66,14 +67,14 @@ async function startListeningNative() {
 
     SpeechRecognition.removeAllListeners();
     
-    SpeechRecognition.addListener('partialResults', (data) => {
+    SpeechRecognition.addListener('partialResults', function(data) {
       if (data.matches && data.matches.length > 0) {
         finalTranscript = data.matches[0];
         gotResult = true;
       }
     });
 
-    SpeechRecognition.addListener('listeningState', (data) => {
+    SpeechRecognition.addListener('listeningState', function(data) {
       if (data.status === 'stopped') {
         isListeningNative = false;
         if (gotResult && finalTranscript.trim()) {
@@ -93,7 +94,7 @@ async function startListeningNative() {
     
     isListeningNative = true;
   } catch (e) {
-    showError('Error nativo: ' + e.message);
+    showError('Error de micrófono');
     setState('idle');
   }
 }
@@ -107,85 +108,88 @@ function stopListeningNative() {
 
 function onCharTap() {
   if (window.previewing) return;
-  unlockAudio();
+  if(typeof unlockAudio === 'function') unlockAudio();
   if (state === 'idle') startListeningNative();
   else if (state === 'listening') stopListeningNative();
   else {
-    stopAll();
+    if(typeof stopAll === 'function') stopAll();
     setState('idle');
-    setMood('angry', 1000);
+    if(typeof setMood === 'function') setMood('angry', 1000);
   }
 }
 
-if(char) char.addEventListener('click', onCharTap);
+var charEl = document.getElementById('char');
+if(charEl) charEl.addEventListener('click', onCharTap);
 if(micBtn) micBtn.addEventListener('click', onCharTap);
 
-if(textInput) textInput.addEventListener('input', () => {
-  if(sendBtn) sendBtn.disabled = !textInput.value.trim();
-  touch();
-  look(0, 7);
-});
-if(textInput) textInput.addEventListener('blur', () => look(0, 0));
-if(textInput) textInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.isComposing) submitText();
-});
+if(textInput) {
+  textInput.addEventListener('input', function() {
+    if(sendBtn) sendBtn.disabled = !textInput.value.trim();
+    if(typeof touch === 'function') touch();
+    if(typeof look === 'function') look(0, 7);
+  });
+  textInput.addEventListener('blur', function() { if(typeof look === 'function') look(0, 0); });
+  textInput.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && !e.isComposing) submitText();
+  });
+}
 if(sendBtn) sendBtn.addEventListener('click', submitText);
 
 function submitText() {
-  const txt = textInput.value.trim();
+  if(!textInput) return;
+  var txt = textInput.value.trim();
   if (!txt) return;
-  unlockAudio();
+  if(typeof unlockAudio === 'function') unlockAudio();
   textInput.value = '';
   if(sendBtn) sendBtn.disabled = true;
   if (state === 'listening') stopListeningNative();
-  bump('nod');
+  if(typeof bump === 'function') bump('nod');
   runPipeline(txt);
 }
 
 async function runPipeline(text) {
-  stopAll();
-  const id = ++runId;
+  if(typeof stopAll === 'function') stopAll();
+  var id = ++runId;
   addMessage('user', text);
-  const aiBody = addMessage('ai');
+  var aiBody = addMessage('ai');
   showDots(aiBody);
   setState('thinking');
-  const um = moodOf(text);
-  if (um) setMood(um, 2000);
-  let revealed = false;
-  let fallback = null;
-  const reveal = (reply) => {
+  var um = typeof moodOf === 'function' ? moodOf(text) : null;
+  if (um && typeof setMood === 'function') setMood(um, 2000);
+  var revealed = false;
+  var fallback = null;
+  var reveal = function(reply) {
     if (revealed) return;
     revealed = true;
     if (id !== runId) aiBody.innerHTML = md(reply);
     else typeInto(aiBody, reply);
   };
   try {
-    const reply = await callAI(text);
+    var reply = await callAI(text);
     if (id !== runId) {
-      const m = aiBody.closest('.msg');
+      var m = aiBody.closest('.msg');
       if (m && !revealed) m.remove();
       return;
     }
     if (!reply) {
       aiBody.textContent = 'No recibí respuesta. Intenta de nuevo.';
-      setMood('sad', 2000);
+      if(typeof setMood === 'function') setMood('sad', 2000);
       return setState('idle');
     }
-    fallback = setTimeout(() => reveal(reply), 3000);
-    await speak(reply, id, () => {
+    fallback = setTimeout(function() { reveal(reply); }, 3000);
+    await speak(reply, id, function() {
       if (id !== runId) return;
       clearTimeout(fallback);
       reveal(reply);
       setState('speaking');
-    }, setMood);
+    }, typeof setMood === 'function' ? setMood : null);
     clearTimeout(fallback);
     reveal(reply);
     if (id === runId) {
-      setMood(rest());
+      if(typeof setMood === 'function') setMood(typeof rest === 'function' ? rest() : 'neutral');
       setState('idle');
     }
   } catch (e) {
-    console.error(e);
     clearTimeout(fallback);
     if (id !== runId) return;
     aiBody.textContent = 'No pude conectarme. Revisa tu conexión e intenta de nuevo.';
@@ -195,11 +199,11 @@ async function runPipeline(text) {
 }
 
 function addMessage(role, text) {
-  if(!messagesEl) return { innerHTML: '', closest: () => null };
+  if(!messagesEl) return { innerHTML: '', closest: function() { return null; } };
   document.body.classList.add('chat');
-  const m = document.createElement('div');
+  var m = document.createElement('div');
   m.className = 'msg ' + role;
-  const b = document.createElement('div');
+  var b = document.createElement('div');
   b.className = 'body';
   if (text) b.textContent = text;
   m.appendChild(b);
@@ -216,14 +220,14 @@ function showDots(body) {
   body.innerHTML = '<span class="dots"><span></span><span></span><span></span></span>';
 }
 
-const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+var esc = function(s) { return s.replace(/[&<>"]/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
 
 function inl(s) {
-  return s.split(/(`[^`\n]+`)/).map((p, k) => {
+  return s.split(/(`[^`\n]+`)/).map(function(p, k) {
     if (k % 2) return '<code>' + esc(p.slice(1, -1)) + '</code>';
     p = esc(p);
     p = p.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-    p = p.replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, (m, a, b) => '<strong>' + (a || b) + '</strong>');
+    p = p.replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, function(m, a, b) { return '<strong>' + (a || b) + '</strong>'; });
     p = p.replace(/(^|[^*\w])\*([^*\s][^*]*)\*(?!\*)/g, '$1<em>$2</em>');
     p = p.replace(/~~([^~]+)~~/g, '<del>$1</del>');
     return p;
@@ -231,21 +235,21 @@ function inl(s) {
 }
 
 function md(src) {
-  const L = src.replace(/\r/g, '').split('\n');
-  const UL = /^\s*[-*+•]\s+/;
-  const OL = /^\s*\d{1,3}[.)]\s+/;
-  const TB = /^\s*\|.*\|\s*$/;
-  let out = '', i = 0, para = [];
-  const flush = () => {
+  var L = src.replace(/\r/g, '').split('\n');
+  var UL = /^\s*[-*+•]\s+/;
+  var OL = /^\s*\d{1,3}[.)]\s+/;
+  var TB = /^\s*\|.*\|\s*$/;
+  var out = '', i = 0, para = [];
+  var flush = function() {
     if (para.length) out += '<p>' + para.map(inl).join('<br>') + '</p>';
     para = [];
   };
   while (i < L.length) {
-    const l = L[i];
-    let m;
+    var l = L[i];
+    var m;
     if ((m = l.match(/^\s*```\s*([\w+#-]*)/))) {
       flush();
-      const code = [];
+      var code = [];
       i++;
       while (i < L.length && !/^\s*```/.test(L[i])) { code.push(L[i]); i++; }
       i++;
@@ -254,7 +258,7 @@ function md(src) {
     }
     if ((m = l.match(/^\s{0,3}(#{1,6})\s+(.*)$/))) {
       flush();
-      const h = m[1].length < 3 ? 3 : 4;
+      var h = m[1].length < 3 ? 3 : 4;
       out += '<h' + h + '>' + inl(m[2]) + '</h' + h + '>';
       i++;
       continue;
@@ -262,29 +266,29 @@ function md(src) {
     if (/^\s*([-*_])\s*\1\s*\1[\s\-*_]*$/.test(l)) { flush(); out += '<hr>'; i++; continue; }
     if (UL.test(l) || OL.test(l)) {
       flush();
-      const ord = OL.test(l);
-      const re = ord ? OL : UL;
-      const items = [];
+      var ord = OL.test(l);
+      var re = ord ? OL : UL;
+      var items = [];
       while (i < L.length && re.test(L[i])) { items.push(L[i].replace(re, '')); i++; }
-      out += (ord ? '<ol>' : '<ul>') + items.map((x) => '<li>' + inl(x) + '</li>').join('') + (ord ? '</ol>' : '</ul>');
+      out += (ord ? '<ol>' : '<ul>') + items.map(function(x) { return '<li>' + inl(x) + '</li>'; }).join('') + (ord ? '</ol>' : '</ul>');
       continue;
     }
     if (/^\s*>/.test(l)) {
       flush();
-      const q = [];
+      var q = [];
       while (i < L.length && /^\s*>/.test(L[i])) { q.push(L[i].replace(/^\s*>\s?/, '')); i++; }
       out += '<blockquote>' + q.map(inl).join('<br>') + '</blockquote>';
       continue;
     }
     if (TB.test(l)) {
       flush();
-      const rows = [];
+      var rows = [];
       while (i < L.length && TB.test(L[i])) { rows.push(L[i]); i++; }
-      const cells = (r) => r.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
-      const sep = rows.length > 1 && /^[\s|:-]+$/.test(rows[1]);
-      const head = sep ? cells(rows[0]) : null;
-      const body = rows.slice(sep ? 2 : 0).map(cells);
-      out += '<div class="tbl"><table>' + (head ? '<tr>' + head.map((c) => '<th>' + inl(c) + '</th>').join('') + '</tr>' : '') + body.map((r) => '<tr>' + r.map((c) => '<td>' + inl(c) + '</td>').join('') + '</tr>').join('') + '</table></div>';
+      var cells = function(r) { return r.trim().replace(/^\||\|$/g, '').split('|').map(function(c) { return c.trim(); }); };
+      var sep = rows.length > 1 && /^[\s|:-]+$/.test(rows[1]);
+      var head = sep ? cells(rows[0]) : null;
+      var body = rows.slice(sep ? 2 : 0).map(cells);
+      out += '<div class="tbl"><table>' + (head ? '<tr>' + head.map(function(c) { return '<th>' + inl(c) + '</th>'; }).join('') + '</tr>' : '') + body.map(function(r) { return '<tr>' + r.map(function(c) { return '<td>' + inl(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table></div>';
       continue;
     }
     if (!l.trim()) { flush(); i++; continue; }
@@ -297,15 +301,15 @@ function md(src) {
 
 function typeInto(body, text) {
   clearInterval(typeTimer);
-  const chars = Array.from(text);
-  const step = Math.max(1, Math.round(chars.length / 350));
-  let i = 0;
-  finishType = () => {
+  var chars = Array.from(text);
+  var step = Math.max(1, Math.round(chars.length / 350));
+  var i = 0;
+  finishType = function() {
     clearInterval(typeTimer);
     body.innerHTML = md(text);
     finishType = null;
   };
-  typeTimer = setInterval(() => {
+  typeTimer = setInterval(function() {
     i += step;
     if (i >= chars.length) return finishType();
     body.innerHTML = md(chars.slice(0, i).join(''));
@@ -313,24 +317,15 @@ function typeInto(body, text) {
   }, 20);
 }
 
-if(messagesEl) messagesEl.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-copy]');
+if(messagesEl) messagesEl.addEventListener('click', function(e) {
+  var b = e.target.closest('[data-copy]');
   if (!b) return;
-  const code = b.closest('.code').querySelector('code').textContent;
-  if (navigator.clipboard) navigator.clipboard.writeText(code).then(() => {
+  var code = b.closest('.code').querySelector('code').textContent;
+  if (navigator.clipboard) navigator.clipboard.writeText(code).then(function() {
     b.textContent = 'Copiado';
-    setTimeout(() => { b.textContent = 'Copiar'; }, 1500);
+    setTimeout(function() { b.textContent = 'Copiar'; }, 1500);
   });
 });
-
-const FEM = /helena|sabina|laura|paulina|m[oó]nica|elvira|dalia|luc[ií]a|female|mujer|sof[ií]a|paloma|elena|camila|catalina|marisol|esperanza|salom[eé]|ximena|valentina|florencia|mar[ií]a/i;
-const MAS = /pablo|jorge|ra[uú]l|diego|[aá]lvaro|male|hombre|juan|carlos|enrique|miguel|pedro|alonso|arnau|tom[aá]s|gonzalo|andr[eé]s|luciano|jaime|bernardo/i;
-
-function gender(name) {
-  if (FEM.test(name)) return 'mujer';
-  if (MAS.test(name)) return 'hombre';
-  return '';
-}
 
 function optHtml(v, name, tag) {
   return '<button class="opt" data-v="' + esc(v) + '"><span class="dot"></span><span class="name">' + esc(name) + '</span><span class="tag">' + tag + '</span></button>';
@@ -344,13 +339,13 @@ function voiceName(v) {
 
 function buildMenu() {
   if(!menu) return;
-  let h = '<h4>Voces Dix</h4>';
-  for (let i = 1; i <= 10; i++) h += optHtml(String(i), 'Voz ' + i, '');
+  var h = '<h4>Voces Dix</h4>';
+  for (var i = 1; i <= 10; i++) h += optHtml(String(i), 'Voz ' + i, '');
   h += '<h4>Del dispositivo</h4>' + optHtml('system', 'Predeterminada', '');
   menu.innerHTML = h;
-  menu.querySelectorAll('.opt').forEach((btn) => {
+  menu.querySelectorAll('.opt').forEach(function(btn) {
     btn.classList.toggle('active', btn.dataset.v === CONFIG.TTS_VOICE);
-    btn.addEventListener('click', (e) => {
+    btn.addEventListener('click', function(e) {
       e.stopPropagation();
       if (btn.classList.contains('loading')) return;
       setActiveVoice(btn.dataset.v);
@@ -363,38 +358,32 @@ function setActiveVoice(v) {
   CONFIG.TTS_VOICE = v;
   localStorage.setItem('dixhub_tts_voice', v);
   if(voiceLabel) voiceLabel.textContent = voiceName(v);
-  if(menu) menu.querySelectorAll('.opt').forEach((b) => b.classList.toggle('active', b.dataset.v === v));
+  if(menu) menu.querySelectorAll('.opt').forEach(function(b) { b.classList.toggle('active', b.dataset.v === v); });
 }
 
 async function previewVoice(voice, btn) {
-  unlockAudio();
-  stopAll();
+  if(typeof unlockAudio === 'function') unlockAudio();
+  if(typeof stopAll === 'function') stopAll();
   setState('idle');
   window.previewing = true;
   btn.classList.add('loading');
   try {
-    const sample = 'Hola, esta es mi voz.';
+    var sample = 'Hola, esta es mi voz.';
     if (isSys(voice)) {
       if (TextToSpeech) {
-        await TextToSpeech.speak({
-          text: sample,
-          lang: 'es-ES',
-          rate: 1.0,
-          pitch: 1.0,
-          volume: 1.0
-        });
+        await TextToSpeech.speak({ text: sample, lang: 'es-ES', rate: 1.0, pitch: 1.0, volume: 1.0 });
       }
     } else {
-      const buffer = await fetchTTS(sample, voice);
-      await new Promise((resolve, reject) => {
-        const url = URL.createObjectURL(new Blob([buffer], { type: 'audio/mpeg' }));
-        const audio = new Audio(url);
+      var buffer = await fetchTTS(sample, voice);
+      await new Promise(function(resolve, reject) {
+        var url = URL.createObjectURL(new Blob([buffer], { type: 'audio/mpeg' }));
+        var audio = new Audio(url);
         previewAudio = audio;
-        audio.onended = () => { URL.revokeObjectURL(url); previewAudio = null; resolve(); };
-        audio.onerror = () => { URL.revokeObjectURL(url); previewAudio = null; reject(); };
+        audio.onended = function() { URL.revokeObjectURL(url); previewAudio = null; resolve(); };
+        audio.onerror = function() { URL.revokeObjectURL(url); previewAudio = null; reject(); };
         audio.play().catch(reject);
       });
-      setMood('happy', 1200);
+      if(typeof setMood === 'function') setMood('happy', 1200);
     }
     btn.classList.remove('invalid');
   } catch (e) {
@@ -406,11 +395,11 @@ async function previewVoice(voice, btn) {
   }
 }
 
-if(voiceBtn) voiceBtn.addEventListener('click', (e) => {
+if(voiceBtn) voiceBtn.addEventListener('click', function(e) {
   e.stopPropagation();
   if(menu) menu.classList.toggle('open');
 });
-document.addEventListener('click', (e) => {
+document.addEventListener('click', function(e) {
   if (menu && !menu.contains(e.target) && voiceBtn && !voiceBtn.contains(e.target)) menu.classList.remove('open');
 });
 
@@ -420,9 +409,9 @@ setActiveVoice(CONFIG.TTS_VOICE);
 async function requestNativePermissions() {
   try { 
     if (SpeechRecognition) await SpeechRecognition.requestPermissions(); 
-  } catch (e) { console.log("Error pidiendo permisos", e); }
+  } catch (e) {}
 }
 
-setTimeout(async () => {
-  await requestNativePermissions();
+setTimeout(function() {
+  requestNativePermissions();
 }, 2000);
