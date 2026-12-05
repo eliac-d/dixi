@@ -12,10 +12,10 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: '21'
           distribution: 'temurin'
 
       - name: Setup Node.js
@@ -29,9 +29,9 @@ jobs:
       - name: Add Android Platform
         run: npx cap add android
 
-- name: Patch AndroidX Window Version
-  run: |
-    sed -i '/dependencies {/a \    configurations.all {\n        resolutionStrategy.eachDependency { details ->\n            if (details.requested.group == "androidx.window") {\n                details.useVersion "1.1.0"\n            }\n        }\n    }' android/app/build.gradle
+      - name: Patch AndroidX Window Version
+        run: |
+          sed -i '/dependencies {/a \    configurations.all {\n        resolutionStrategy.eachDependency { details ->\n            if (details.requested.group == "androidx.window") {\n                details.useVersion "1.1.0"\n            }\n        }\n    }' android/app/build.gradle
 
       - name: Sync Capacitor
         run: npx cap sync android
