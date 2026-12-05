@@ -6,7 +6,7 @@ var typeTimer = null;
 var isListeningNative = false;
 
 const { SpeechRecognition } = Capacitor.Plugins;
-const { IntentLauncher } = Capacitor.Plugins;
+const { AppLauncher } = Capacitor.Plugins;
 
 const statusEl = document.getElementById('status');
 const errorEl = document.getElementById('error');
@@ -419,8 +419,8 @@ async function requestNativePermissions() {
 
 async function openAssistantSettings() {
   try {
-    await IntentLauncher.startActivityAsync({
-      action: 'android.settings.VOICE_INPUT_SETTINGS'
+    await AppLauncher.openUrl({
+      url: 'intent:#Intent;action=android.settings.VOICE_INPUT_SETTINGS;end'
     });
   } catch (e) {
     showError('No se pudieron abrir los ajustes de asistente');
