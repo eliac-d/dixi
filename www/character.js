@@ -3,8 +3,6 @@ let asleep = false;
 let lastActive = Date.now();
 let ptrT = 0;
 let moodT = null;
-let state = 'idle';
-
 const $ = (id) => document.getElementById(id);
 const char = $('char');
 const lean = $('lean');
@@ -56,7 +54,7 @@ addEventListener('pointermove', (e) => {
 addEventListener('pointerdown', touch);
 
 function life() {
-  const idle = state === 'idle' && !previewing && document.activeElement !== textInput;
+  const idle = window.state === 'idle' && !window.previewing && document.activeElement !== $('textInput');
   if (idle) {
     if (!asleep && Date.now() - lastActive > 50000) {
       asleep = true;
@@ -73,7 +71,7 @@ function life() {
       else if (r < 0.95) setMood('surprised', 900);
       else look(0, 0);
     }
-  } else if (state === 'speaking') {
+  } else if (window.state === 'speaking') {
     look(rand(-3, 3), rand(-2, 2));
   }
   setTimeout(life, 1700 + Math.random() * 2600);
