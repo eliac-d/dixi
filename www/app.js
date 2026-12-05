@@ -3,6 +3,10 @@ var previewing = false;
 var previewAudio = null;
 var finishType = null;
 var typeTimer = null;
+var isListeningNative = false;
+
+const { SpeechRecognition } = Capacitor.Plugins;
+const { IntentLauncher } = Capacitor.Plugins;
 
 const statusEl = document.getElementById('status');
 const errorEl = document.getElementById('error');
@@ -34,52 +38,67 @@ function showError(msg) {
   setMood('sad', 2200);
 }
 
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let recognition = null;
-let finalTranscript = '';
-let gotResult = false;
-
-if (SR) {
-  recognition = new SR();
-  recognition.lang = CONFIG.LANG;
-  recognition.continuous = false;
-  recognition.interimResults = false;
-  recognition.onresult = (e) => {
-    gotResult = true;
-    finalTranscript = e.results[0][0].transcript;
-  };
-  recognition.onend = () => {
-    if (gotResult && finalTranscript.trim()) runPipeline(finalTranscript.trim());
-    else if (state === 'listening') setState('idle');
-  };
-  recognition.onerror = (e) => {
-    if (e.error === 'aborted') return;
-    if (e.error === 'no-speech') {
-      setState('idle');
-      setMood('sarcastic', 1900);
-      look(7, -1);
-      return;
-    }
-    showError(e.error === 'not-allowed' ? 'Permiso de micrófono denegado' : 'Error de micrófono: ' + e.error);
-    setState('idle');
-  };
-}
-
-function startListening() {
-  if (!recognition) return showError('Tu navegador no soporta voz');
-  stopAll();
+async function startListeningNative() {
+  if (state !== 'idle') return;
+  unlockAudio();
   finalTranscript = '';
   gotResult = false;
   setState('listening');
-  try { recognition.start(); }
-  catch (e) { showError('No se pudo activar el micrófono'); setState('idle'); }
+  
+  try {
+    const permission = await SpeechRecognition.requestPermissions();
+    if (permission.speechRecognition !== 'granted') {
+      showError('Permiso de micrófono denegado');
+      setState('idle');
+      return;
+    }
+
+    SpeechRecognition.removeAllListeners();
+    
+    SpeechRecognition.addListener('partialResults', (data) => {
+      if (data.matches && data.matches.length > 0) {
+        finalTranscript = data.matches[0];
+        gotResult = true;
+      }
+    });
+
+    SpeechRecognition.addListener('listeningState', (data) => {
+      if (data.status === 'stopped') {
+        isListeningNative = false;
+        if (gotResult && finalTranscript.trim()) {
+          runPipeline(finalTranscript.trim());
+        } else {
+          setState('idle');
+        }
+      }
+    });
+
+    await SpeechRecognition.start({
+      language: 'es-ES',
+      maxResults: 1,
+      partialResults: true,
+      popup: false
+    });
+    
+    isListeningNative = true;
+  } catch (e) {
+    showError('No se pudo activar el micrófono nativo');
+    setState('idle');
+  }
+}
+
+function stopListeningNative() {
+  if (isListeningNative) {
+    SpeechRecognition.stop();
+    isListeningNative = false;
+  }
 }
 
 function onCharTap() {
   if (window.previewing) return;
   unlockAudio();
-  if (state === 'idle') startListening();
-  else if (state === 'listening') recognition && recognition.stop();
+  if (state === 'idle') startListeningNative();
+  else if (state === 'listening') stopListeningNative();
   else {
     stopAll();
     setState('idle');
@@ -107,7 +126,7 @@ function submitText() {
   unlockAudio();
   textInput.value = '';
   sendBtn.disabled = true;
-  if (state === 'listening' && recognition) { gotResult = false; recognition.abort(); }
+  if (state === 'listening') stopListeningNative();
   bump('nod');
   runPipeline(txt);
 }
@@ -392,21 +411,19 @@ if ('speechSynthesis' in window) {
   speechSynthesis.onvoiceschanged = () => { buildMenu(); setActiveVoice(CONFIG.TTS_VOICE); };
 }
 
-function requestNativePermissions() {
-  if (window.Capacitor && window.Capacitor.Plugins) {
-    if (window.Capacitor.Plugins.Permissions) {
-      window.Capacitor.Plugins.Permissions.requestPermissions({ permissions: ['android.permission.RECORD_AUDIO'] });
-    }
-  }
+async function requestNativePermissions() {
+  try {
+    await SpeechRecognition.requestPermissions();
+  } catch (e) {}
 }
 
-function openAssistantSettings() {
-  if (window.Capacitor && window.Capacitor.Plugins) {
-    if (window.Capacitor.Plugins.Intent) {
-      window.Capacitor.Plugins.Intent.startActivity({
-        action: 'android.settings.VOICE_INPUT_SETTINGS'
-      }).catch(() => {});
-    }
+async function openAssistantSettings() {
+  try {
+    await IntentLauncher.startActivityAsync({
+      action: 'android.settings.VOICE_INPUT_SETTINGS'
+    });
+  } catch (e) {
+    showError('No se pudieron abrir los ajustes de asistente');
   }
 }
 
