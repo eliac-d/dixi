@@ -5,7 +5,12 @@ var finishType = null;
 var typeTimer = null;
 var isListeningNative = false;
 
-const { SpeechRecognition, AppLauncher, FloatingBubble, App, TextToSpeech } = Capacitor.Plugins;
+const Plugins = (window.Capacitor && window.Capacitor.Plugins) ? window.Capacitor.Plugins : {};
+const SpeechRecognition = Plugins.SpeechRecognition;
+const AppLauncher = Plugins.AppLauncher;
+const FloatingBubble = Plugins.FloatingBubble;
+const App = Plugins.App;
+const TextToSpeech = Plugins.TextToSpeech;
 
 const statusEl = document.getElementById('status');
 const errorEl = document.getElementById('error');
@@ -44,7 +49,13 @@ async function startListeningNative() {
   finalTranscript = '';
   gotResult = false;
   setState('listening');
-  
+
+  if (!SpeechRecognition) {
+    showError('El plugin de micrófono no está instalado');
+    setState('idle');
+    return;
+  }
+
   try {
     const permission = await SpeechRecognition.requestPermissions();
     if (permission.speechRecognition !== 'granted') {
@@ -82,13 +93,13 @@ async function startListeningNative() {
     
     isListeningNative = true;
   } catch (e) {
-    showError('No se pudo activar el micrófono nativo');
+    showError('Error nativo: ' + e.message);
     setState('idle');
   }
 }
 
 function stopListeningNative() {
-  if (isListeningNative) {
+  if (isListeningNative && SpeechRecognition) {
     SpeechRecognition.stop();
     isListeningNative = false;
   }
@@ -110,7 +121,7 @@ if(char) char.addEventListener('click', onCharTap);
 if(micBtn) micBtn.addEventListener('click', onCharTap);
 
 if(textInput) textInput.addEventListener('input', () => {
-  sendBtn.disabled = !textInput.value.trim();
+  if(sendBtn) sendBtn.disabled = !textInput.value.trim();
   touch();
   look(0, 7);
 });
@@ -125,7 +136,7 @@ function submitText() {
   if (!txt) return;
   unlockAudio();
   textInput.value = '';
-  sendBtn.disabled = true;
+  if(sendBtn) sendBtn.disabled = true;
   if (state === 'listening') stopListeningNative();
   bump('nod');
   runPipeline(txt);
@@ -336,9 +347,6 @@ function buildMenu() {
   let h = '<h4>Voces Dix</h4>';
   for (let i = 1; i <= 10; i++) h += optHtml(String(i), 'Voz ' + i, '');
   h += '<h4>Del dispositivo</h4>' + optHtml('system', 'Predeterminada', '');
-  let voices = [];
-  try { voices = speechSynthesis.getVoices().filter((v) => /^es/i.test(v.lang)); } catch (_) {}
-  voices.forEach((v) => { h += optHtml('sys:' + v.name, voiceName('sys:' + v.name), gender(v.name)); });
   menu.innerHTML = h;
   menu.querySelectorAll('.opt').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.v === CONFIG.TTS_VOICE);
@@ -367,13 +375,15 @@ async function previewVoice(voice, btn) {
   try {
     const sample = 'Hola, esta es mi voz.';
     if (isSys(voice)) {
-      await TextToSpeech.speak({
-        text: sample,
-        lang: 'es-ES',
-        rate: 1.0,
-        pitch: 1.0,
-        volume: 1.0
-      });
+      if (TextToSpeech) {
+        await TextToSpeech.speak({
+          text: sample,
+          lang: 'es-ES',
+          rate: 1.0,
+          pitch: 1.0,
+          volume: 1.0
+        });
+      }
     } else {
       const buffer = await fetchTTS(sample, voice);
       await new Promise((resolve, reject) => {
@@ -408,32 +418,11 @@ buildMenu();
 setActiveVoice(CONFIG.TTS_VOICE);
 
 async function requestNativePermissions() {
-  try { await SpeechRecognition.requestPermissions(); } catch (e) {}
-}
-
-async function checkOverlayPermission() {
-  try {
-    await AppLauncher.openUrl({ url: 'intent:#Intent;action=android.settings.action.MANAGE_OVERLAY_PERMISSION;end' });
-  } catch (e) {
-    showError('Ve a Ajustes > Apps > Mostrar sobre otras apps');
-  }
-}
-
-async function showFloatingBubbleAndMinimize() {
-  try {
-    await FloatingBubble.showFloatingBubble();
-    await App.minimizeApp();
-  } catch (e) {
-    showError('Otorga el permiso de "Mostrar sobre otras apps"');
-  }
+  try { 
+    if (SpeechRecognition) await SpeechRecognition.requestPermissions(); 
+  } catch (e) { console.log("Error pidiendo permisos", e); }
 }
 
 setTimeout(async () => {
   await requestNativePermissions();
-  if (confirm('¿Deseas activar el modo flotante? (Se pedirá permiso de superposición)')) {
-    await checkOverlayPermission();
-    setTimeout(() => {
-      showFloatingBubbleAndMinimize();
-    }, 3000);
-  }
 }, 2000);
