@@ -5,7 +5,7 @@ var finishType = null;
 var typeTimer = null;
 var isListeningNative = false;
 
-const { SpeechRecognition, AppLauncher, FloatingBubble } = Capacitor.Plugins;
+const { SpeechRecognition, AppLauncher, FloatingBubble, App } = Capacitor.Plugins;
 
 const statusEl = document.getElementById('status');
 const errorEl = document.getElementById('error');
@@ -336,9 +336,6 @@ function buildMenu() {
   let h = '<h4>Voces Dix</h4>';
   for (let i = 1; i <= 10; i++) h += optHtml(String(i), 'Voz ' + i, '');
   h += '<h4>Del dispositivo</h4>' + optHtml('system', 'Predeterminada', '');
-  let voices = [];
-  try { voices = speechSynthesis.getVoices().filter((v) => /^es/i.test(v.lang)); } catch (_) {}
-  voices.forEach((v) => { h += optHtml('sys:' + v.name, voiceName('sys:' + v.name), gender(v.name)); });
   menu.innerHTML = h;
   menu.querySelectorAll('.opt').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.v === CONFIG.TTS_VOICE);
@@ -362,20 +359,17 @@ async function previewVoice(voice, btn) {
   unlockAudio();
   stopAll();
   setState('idle');
-  if (previewAudio) { try { previewAudio.pause(); } catch (_) {} previewAudio = null; }
   window.previewing = true;
   btn.classList.add('loading');
   try {
     const sample = 'Hola, esta es mi voz.';
     if (isSys(voice)) {
-      await new Promise((resolve, reject) => {
-        const u = new SpeechSynthesisUtterance(sample);
-        const vo = findVoice(voice);
-        u.lang = vo ? vo.lang : CONFIG.LANG;
-        if (vo) u.voice = vo;
-        u.onend = resolve;
-        u.onerror = reject;
-        speechSynthesis.speak(u);
+      await TextToSpeech.speak({
+        text: sample,
+        lang: 'es-ES',
+        rate: 1.0,
+        pitch: 1.0,
+        volume: 1.0
       });
     } else {
       const buffer = await fetchTTS(sample, voice);
@@ -409,33 +403,34 @@ document.addEventListener('click', (e) => {
 
 buildMenu();
 setActiveVoice(CONFIG.TTS_VOICE);
-if ('speechSynthesis' in window) {
-  speechSynthesis.onvoiceschanged = () => { buildMenu(); setActiveVoice(CONFIG.TTS_VOICE); };
-}
 
 async function requestNativePermissions() {
   try { await SpeechRecognition.requestPermissions(); } catch (e) {}
 }
 
-async function openAssistantSettings() {
+async function checkOverlayPermission() {
   try {
-    await AppLauncher.openUrl({ url: 'intent:#Intent;action=android.settings.VOICE_INPUT_SETTINGS;end' });
-  } catch (e) { showError('No se pudieron abrir los ajustes de asistente'); }
-}
-
-async function showFloatingBubble() {
-  try {
-    await FloatingBubble.showFloatingBubble();
+    await AppLauncher.openUrl({ url: 'intent:#Intent;action=android.settings.action.MANAGE_OVERLAY_PERMISSION;end' });
   } catch (e) {
-    showError('No se pudo mostrar la burbuja flotante');
+    showError('Ve a Ajustes > Apps > Mostrar sobre otras apps');
   }
 }
 
-FloatingBubble.addListener('onBubbleMessage', (data) => {
-  console.log('Mensaje desde la burbuja:', data);
-});
+async function showFloatingBubbleAndMinimize() {
+  try {
+    await FloatingBubble.showFloatingBubble();
+    await App.minimizeApp();
+  } catch (e) {
+    showError('Otorga el permiso de "Mostrar sobre otras apps"');
+  }
+}
 
-setTimeout(() => {
-  requestNativePermissions();
-  showFloatingBubble();
+setTimeout(async () => {
+  await requestNativePermissions();
+  if (confirm('¿Deseas activar el modo flotante? (Se pedirá permiso de superposición)')) {
+    await checkOverlayPermission();
+    setTimeout(() => {
+      showFloatingBubbleAndMinimize();
+    }, 3000);
+  }
 }, 2000);
