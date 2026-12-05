@@ -3,13 +3,26 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Asistente</title>
+<title>Orbit</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body data-state="idle">
+
+<div class="history-panel" id="historyPanel">
+  <button class="close-history" id="closeHistory">×</button>
+  <h3>Historial</h3>
+  <div id="historyList"></div>
+</div>
+
+<div class="top-bar">
+  <button class="icon-btn" id="menuBtn">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
+  </button>
+</div>
+
 <div class="app">
   <div class="stage" id="stage">
     <div class="char" id="char" data-mood="neutral">
