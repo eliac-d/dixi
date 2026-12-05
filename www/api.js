@@ -4,16 +4,14 @@ const CONFIG = {
   LANG: 'es-ES',
   TTS_VOICE: localStorage.getItem('dixhub_tts_voice') || '3'
 };
-
-let audioCtx = null;
-let analyser = null;
-let sources = [];
-let nextStart = 0;
-let ttsCtrl = null;
-let currentAudio = null;
-let runId = 0;
-let rafId = null;
-
+var audioCtx = null;
+var analyser = null;
+var sources = [];
+var nextStart = 0;
+var ttsCtrl = null;
+var currentAudio = null;
+var runId = 0;
+var rafId = null;
 const root = document.documentElement;
 
 function unlockAudio() {
