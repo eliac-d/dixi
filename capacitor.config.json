@@ -1,6 +1,6 @@
 {
   "appId": "com.tuapp.asistente",
-  "appName": "Mi Asistente",
+  "appName": "Orbi",
   "webDir": "www",
   "bundledWebRuntime": false,
   "plugins": {
