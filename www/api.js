@@ -4,6 +4,7 @@ const CONFIG = {
   LANG: 'es-ES',
   TTS_VOICE: localStorage.getItem('dixhub_tts_voice') || '3'
 };
+
 var audioCtx = null;
 var analyser = null;
 var sources = [];
@@ -13,6 +14,7 @@ var currentAudio = null;
 var runId = 0;
 var rafId = null;
 const root = document.documentElement;
+const { TextToSpeech } = Capacitor.Plugins;
 
 function unlockAudio() {
   if (!audioCtx) {
@@ -94,42 +96,6 @@ function playBlob(buffer) {
 
 const isSys = (v) => v === 'system' || v.startsWith('sys:');
 
-function findVoice(v) {
-  if (!v.startsWith('sys:')) return null;
-  return speechSynthesis.getVoices().find((x) => x.name === v.slice(4)) || null;
-}
-
-function speakSystem(chunks, v, id, base, onFirst, setMood) {
-  return new Promise((resolve) => {
-    try {
-      speechSynthesis.cancel();
-      const voice = findVoice(v);
-      let first = true;
-      chunks.forEach((c, i) => {
-        const u = new SpeechSynthesisUtterance(c);
-        u.lang = voice ? voice.lang : CONFIG.LANG;
-        if (voice) u.voice = voice;
-        u.onstart = () => {
-          if (id !== runId) return;
-          if (first) { first = false; onFirst && onFirst(); }
-          if (setMood) setMood(moodOf(c) || base);
-        };
-        if (i === chunks.length - 1) { u.onend = resolve; u.onerror = resolve; }
-        else u.onerror = () => {};
-        speechSynthesis.speak(u);
-      });
-      const t0 = performance.now();
-      const pulse = () => {
-        if (!speechSynthesis.speaking || id !== runId) return root.style.setProperty('--level', 0);
-        const t = (performance.now() - t0) / 1000;
-        root.style.setProperty('--level', (((Math.sin(t * 11) + 1) / 2) * 0.6).toFixed(3));
-        rafId = requestAnimationFrame(pulse);
-      };
-      pulse();
-    } catch (e) { resolve(); }
-  });
-}
-
 function toSpeech(t) {
   let codeSaid = false;
   t = t.replace(/```[\s\S]*?(```|$)/g, () => {
@@ -185,8 +151,37 @@ async function speak(raw, id, onFirst, setMood) {
   if (!chunks.length) return;
   const base = moodOf(raw) || 'neutral';
   const voice = CONFIG.TTS_VOICE;
-  
-  if (isSys(voice)) return speakSystem(chunks, voice, id, base, onFirst, setMood);
+
+  if (isSys(voice)) {
+    try {
+      if (onFirst) onFirst();
+      if (setMood) setMood(base);
+      
+      const textToSpeak = chunks.join(' ');
+      
+      const t0 = performance.now();
+      const pulse = () => {
+        const t = (performance.now() - t0) / 1000;
+        root.style.setProperty('--level', (((Math.sin(t * 11) + 1) / 2) * 0.6).toFixed(3));
+        rafId = requestAnimationFrame(pulse);
+      };
+      pulse();
+
+      await TextToSpeech.speak({
+        text: textToSpeak,
+        lang: 'es-ES',
+        rate: 1.0,
+        pitch: 1.0,
+        volume: 1.0
+      });
+      
+      cancelAnimationFrame(rafId);
+      root.style.setProperty('--level', 0);
+    } catch (e) {
+      console.error('TTS Error', e);
+    }
+    return;
+  }
 
   const ctrl = new AbortController();
   ttsCtrl = ctrl;
@@ -234,6 +229,6 @@ function stopAll() {
   sources = [];
   nextStart = 0;
   if (currentAudio) { try { currentAudio.pause(); } catch (_) {} currentAudio = null; }
-  try { speechSynthesis.cancel(); } catch (_) {}
+  try { TextToSpeech.stop(); } catch (_) {}
   stopLevelLoop();
 }
