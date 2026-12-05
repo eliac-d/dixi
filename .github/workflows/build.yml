@@ -23,6 +23,11 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Decode Keystore
+        run: |
+          mkdir -p $HOME/.android
+          echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | base64 --decode > $HOME/.android/debug.keystore
+
       - name: Install dependencies
         run: npm install
 
