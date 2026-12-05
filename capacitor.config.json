@@ -1,0 +1,11 @@
+{
+  "appId": "com.tuapp.asistente",
+  "appName": "Mi Asistente",
+  "webDir": "ia.dixhub.one",
+  "bundledWebRuntime": false,
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 0
+    }
+  }
+}
