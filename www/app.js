@@ -471,7 +471,17 @@ if(voiceBtn) voiceBtn.addEventListener('click', function(e) {
 });
 document.addEventListener('click', function(e) {
   if (menu && !menu.contains(e.target) && voiceBtn && !voiceBtn.contains(e.target)) menu.classList.remove('open');
+  if (historyPanel && historyPanel.classList.contains('open') && !historyPanel.contains(e.target) && e.target !== menuBtn && !menuBtn.contains(e.target)) {
+    historyPanel.classList.remove('open');
+  }
 });
+
+if(messagesEl) {
+  messagesEl.addEventListener('pointerdown', function() {
+    if (menu) menu.classList.remove('open');
+    if (historyPanel) historyPanel.classList.remove('open');
+  });
+}
 
 buildMenu();
 setActiveVoice(CONFIG.TTS_VOICE);
