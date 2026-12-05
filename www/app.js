@@ -1,8 +1,8 @@
-let state = 'idle';
-let previewing = false;
-let previewAudio = null;
-let finishType = null;
-let typeTimer = null;
+var state = 'idle';
+var previewing = false;
+var previewAudio = null;
+var finishType = null;
+var typeTimer = null;
 
 const statusEl = document.getElementById('status');
 const errorEl = document.getElementById('error');
@@ -15,7 +15,7 @@ const voiceLabel = document.getElementById('voiceLabel');
 const menu = document.getElementById('menu');
 
 function setState(s) {
-  state = s;
+  window.state = s;
   document.body.dataset.state = s;
   statusEl.textContent = { idle: 'toca para hablar', listening: 'escuchando…', thinking: 'pensando…', speaking: 'hablando…' }[s] || '';
   micBtn.classList.toggle('on', s === 'listening');
@@ -76,7 +76,7 @@ function startListening() {
 }
 
 function onCharTap() {
-  if (previewing) return;
+  if (window.previewing) return;
   unlockAudio();
   if (state === 'idle') startListening();
   else if (state === 'listening') recognition && recognition.stop();
@@ -342,7 +342,7 @@ async function previewVoice(voice, btn) {
   stopAll();
   setState('idle');
   if (previewAudio) { try { previewAudio.pause(); } catch (_) {} previewAudio = null; }
-  previewing = true;
+  window.previewing = true;
   btn.classList.add('loading');
   try {
     const sample = 'Hola, esta es mi voz.';
@@ -374,7 +374,7 @@ async function previewVoice(voice, btn) {
     showError('Voz no disponible');
   } finally {
     btn.classList.remove('loading');
-    previewing = false;
+    window.previewing = false;
   }
 }
 
