@@ -5,7 +5,7 @@ var finishType = null;
 var typeTimer = null;
 var isListeningNative = false;
 
-const { SpeechRecognition, AppLauncher, FloatingBubble, App } = Capacitor.Plugins;
+const { SpeechRecognition, AppLauncher, FloatingBubble, App, TextToSpeech } = Capacitor.Plugins;
 
 const statusEl = document.getElementById('status');
 const errorEl = document.getElementById('error');
@@ -336,6 +336,9 @@ function buildMenu() {
   let h = '<h4>Voces Dix</h4>';
   for (let i = 1; i <= 10; i++) h += optHtml(String(i), 'Voz ' + i, '');
   h += '<h4>Del dispositivo</h4>' + optHtml('system', 'Predeterminada', '');
+  let voices = [];
+  try { voices = speechSynthesis.getVoices().filter((v) => /^es/i.test(v.lang)); } catch (_) {}
+  voices.forEach((v) => { h += optHtml('sys:' + v.name, voiceName('sys:' + v.name), gender(v.name)); });
   menu.innerHTML = h;
   menu.querySelectorAll('.opt').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.v === CONFIG.TTS_VOICE);
