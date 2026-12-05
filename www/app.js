@@ -4,6 +4,7 @@ var previewAudio = null;
 var finishType = null;
 var typeTimer = null;
 var isListeningNative = false;
+var chatHistory = [];
 
 var CapacitorPlugins = window.Capacitor && window.Capacitor.Plugins ? window.Capacitor.Plugins : {};
 var SpeechRecognition = CapacitorPlugins.SpeechRecognition;
@@ -21,6 +22,63 @@ var micBtn = document.getElementById('micBtn');
 var voiceBtn = document.getElementById('voiceBtn');
 var voiceLabel = document.getElementById('voiceLabel');
 var menu = document.getElementById('menu');
+var historyPanel = document.getElementById('historyPanel');
+var historyList = document.getElementById('historyList');
+var menuBtn = document.getElementById('menuBtn');
+var closeHistory = document.getElementById('closeHistory');
+
+function saveHistory() {
+  localStorage.setItem('orbit_history', JSON.stringify(chatHistory));
+  renderHistory();
+}
+
+function renderHistory() {
+  if(!historyList) return;
+  historyList.innerHTML = '';
+  if (chatHistory.length === 0) {
+    historyList.innerHTML = '<p style="color:#666;font-size:0.9rem;">No hay conversaciones.</p>';
+    return;
+  }
+  chatHistory.forEach(function(chat, index) {
+    var div = document.createElement('div');
+    div.className = 'history-item';
+    div.textContent = chat.title || 'Conversación ' + (index + 1);
+    div.onclick = function() {
+      loadChat(index);
+    };
+    historyList.appendChild(div);
+  });
+}
+
+function loadChat(index) {
+  if(!messagesEl) return;
+  messagesEl.innerHTML = '';
+  document.body.classList.add('chat');
+  chatHistory[index].messages.forEach(function(msg) {
+    addMessageUI(msg.role, msg.content);
+  });
+  if(historyPanel) historyPanel.classList.remove('open');
+}
+
+function addMessageUI(role, text) {
+  var m = document.createElement('div');
+  m.className = 'msg ' + role;
+  var b = document.createElement('div');
+  b.className = 'body';
+  if (role === 'ai') b.innerHTML = md(text);
+  else b.textContent = text;
+  m.appendChild(b);
+  messagesEl.appendChild(m);
+  scrollDown();
+  return b;
+}
+
+menuBtn.addEventListener('click', function() {
+  if(historyPanel) historyPanel.classList.add('open');
+});
+closeHistory.addEventListener('click', function() {
+  if(historyPanel) historyPanel.classList.remove('open');
+});
 
 function setState(s) {
   window.state = s;
@@ -52,7 +110,7 @@ async function startListeningNative() {
   setState('listening');
 
   if (!SpeechRecognition) {
-    showError('El plugin de micrófono no está listo. Reinicia la app.');
+    showError('El plugin de micrófono no está listo.');
     setState('idle');
     return;
   }
@@ -94,7 +152,7 @@ async function startListeningNative() {
     
     isListeningNative = true;
   } catch (e) {
-    showError('Error de micrófono: ' + e);
+    showError('Error de micrófono');
     setState('idle');
   }
 }
@@ -107,20 +165,13 @@ function stopListeningNative() {
 }
 
 function onCharTap() {
-  if (window.previewing) return;
-  if(typeof unlockAudio === 'function') unlockAudio();
-  if (state === 'idle') startListeningNative();
-  else if (state === 'listening') stopListeningNative();
-  else {
-    if(typeof stopAll === 'function') stopAll();
-    setState('idle');
-    if(typeof setMood === 'function') setMood('angry', 1000);
-  }
+  if (typeof bump === 'function') bump('hop');
+  if (typeof setMood === 'function') setMood('happy', 1000);
 }
 
 var charEl = document.getElementById('char');
 if(charEl) charEl.addEventListener('click', onCharTap);
-if(micBtn) micBtn.addEventListener('click', onCharTap);
+if(micBtn) micBtn.addEventListener('click', startListeningNative);
 
 if(textInput) {
   textInput.addEventListener('input', function() {
@@ -150,20 +201,33 @@ function submitText() {
 async function runPipeline(text) {
   if(typeof stopAll === 'function') stopAll();
   var id = ++runId;
+  
+  var currentChat = chatHistory[chatHistory.length - 1];
+  if (!currentChat || currentChat.messages.length > 20) {
+    currentChat = { title: text.substring(0, 30) + (text.length > 30 ? '...' : ''), messages: [] };
+    chatHistory.push(currentChat);
+  }
+  
+  currentChat.messages.push({ role: 'user', content: text });
+  saveHistory();
+  
   addMessage('user', text);
   var aiBody = addMessage('ai');
   showDots(aiBody);
   setState('thinking');
-  var um = typeof moodOf === 'function' ? moodOf(text) : null;
-  if (um && typeof setMood === 'function') setMood(um, 2000);
+  
   var revealed = false;
   var fallback = null;
+  
   var reveal = function(reply) {
     if (revealed) return;
     revealed = true;
     if (id !== runId) aiBody.innerHTML = md(reply);
     else typeInto(aiBody, reply);
+    currentChat.messages.push({ role: 'ai', content: reply });
+    saveHistory();
   };
+  
   try {
     var reply = await callAI(text);
     if (id !== runId) {
@@ -172,8 +236,7 @@ async function runPipeline(text) {
       return;
     }
     if (!reply) {
-      aiBody.textContent = 'No recibí respuesta. Intenta de nuevo.';
-      if(typeof setMood === 'function') setMood('sad', 2000);
+      aiBody.textContent = 'No recibí respuesta.';
       return setState('idle');
     }
     fallback = setTimeout(function() { reveal(reply); }, 3000);
@@ -186,14 +249,12 @@ async function runPipeline(text) {
     clearTimeout(fallback);
     reveal(reply);
     if (id === runId) {
-      if(typeof setMood === 'function') setMood(typeof rest === 'function' ? rest() : 'neutral');
       setState('idle');
     }
   } catch (e) {
     clearTimeout(fallback);
     if (id !== runId) return;
-    aiBody.textContent = 'No pude conectarme. Revisa tu conexión e intenta de nuevo.';
-    showError('Error de conexión');
+    aiBody.textContent = 'Error de conexión.';
     setState('idle');
   }
 }
@@ -415,12 +476,14 @@ document.addEventListener('click', function(e) {
 buildMenu();
 setActiveVoice(CONFIG.TTS_VOICE);
 
+chatHistory = JSON.parse(localStorage.getItem('orbit_history')) || [];
+renderHistory();
+
 async function initAssistant() {
   try {
     if (SpeechRecognition) {
       await SpeechRecognition.requestPermissions();
     }
-    
     setTimeout(async function() {
       try {
         if (FloatingBubble) {
@@ -433,9 +496,7 @@ async function initAssistant() {
         console.log("Error iniciando burbuja", e);
       }
     }, 1500);
-  } catch (e) {
-    console.log("Error inicializando asistente", e);
-  }
+  } catch (e) {}
 }
 
 initAssistant();
