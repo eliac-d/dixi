@@ -41,8 +41,14 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
-      - name: Patch Android Manifest
-        run: cp android-patch/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+      - name: Patch Android Manifest and Native Files
+        run: |
+          cp android-patch/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          mkdir -p android/app/src/main/java/com/tuapp/asistente
+          mkdir -p android/app/src/main/res/xml
+          cp android-patch/res/xml/interaction_service.xml android/app/src/main/res/xml/interaction_service.xml
+          cp android-patch/java/com/tuapp/asistente/VoiceInteractionService.java android/app/src/main/java/com/tuapp/asistente/VoiceInteractionService.java
+          cp android-patch/java/com/tuapp/asistente/SessionService.java android/app/src/main/java/com/tuapp/asistente/SessionService.java
 
       - name: Patch Gradle Signing
         run: |
