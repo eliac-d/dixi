@@ -44,6 +44,10 @@ jobs:
       - name: Patch Android Manifest
         run: cp android-patch/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
 
+      - name: Patch Gradle Signing
+        run: |
+          sed -i '/android {/a \    signingConfigs {\n        debug {\n            storeFile file(System.getProperty("user.home") + "/.android/debug.keystore")\n            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }\n    }' android/app/build.gradle
+
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
 
