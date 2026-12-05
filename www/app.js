@@ -94,7 +94,7 @@ async function startListeningNative() {
     
     isListeningNative = true;
   } catch (e) {
-    showError('Error de micrófono');
+    showError('Error de micrófono: ' + e);
     setState('idle');
   }
 }
@@ -327,6 +327,15 @@ if(messagesEl) messagesEl.addEventListener('click', function(e) {
   });
 });
 
+var FEM = /helena|sabina|laura|paulina|m[oó]nica|elvira|dalia|luc[ií]a|female|mujer|sof[ií]a|paloma|elena|camila|catalina|marisol|esperanza|salom[eé]|ximena|valentina|florencia|mar[ií]a/i;
+var MAS = /pablo|jorge|ra[uú]l|diego|[aá]lvaro|male|hombre|juan|carlos|enrique|miguel|pedro|alonso|arnau|tom[aá]s|gonzalo|andr[eé]s|luciano|jaime|bernardo/i;
+
+function gender(name) {
+  if (FEM.test(name)) return 'mujer';
+  if (MAS.test(name)) return 'hombre';
+  return '';
+}
+
 function optHtml(v, name, tag) {
   return '<button class="opt" data-v="' + esc(v) + '"><span class="dot"></span><span class="name">' + esc(name) + '</span><span class="tag">' + tag + '</span></button>';
 }
@@ -406,12 +415,27 @@ document.addEventListener('click', function(e) {
 buildMenu();
 setActiveVoice(CONFIG.TTS_VOICE);
 
-async function requestNativePermissions() {
-  try { 
-    if (SpeechRecognition) await SpeechRecognition.requestPermissions(); 
-  } catch (e) {}
+async function initAssistant() {
+  try {
+    if (SpeechRecognition) {
+      await SpeechRecognition.requestPermissions();
+    }
+    
+    setTimeout(async function() {
+      try {
+        if (FloatingBubble) {
+          await FloatingBubble.showFloatingBubble();
+        }
+        if (App) {
+          await App.minimizeApp();
+        }
+      } catch (e) {
+        console.log("Error iniciando burbuja", e);
+      }
+    }, 1500);
+  } catch (e) {
+    console.log("Error inicializando asistente", e);
+  }
 }
 
-setTimeout(function() {
-  requestNativePermissions();
-}, 2000);
+initAssistant();
