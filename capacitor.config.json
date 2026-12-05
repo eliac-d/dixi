@@ -1,7 +1,7 @@
 {
   "appId": "com.tuapp.asistente",
   "appName": "Mi Asistente",
-  "webDir": "ia.dixhub.one",
+  "webDir": "www",
   "bundledWebRuntime": false,
   "plugins": {
     "SplashScreen": {
