@@ -50,7 +50,7 @@ jobs:
           mkdir -p android/app/src/main/java/com/tuapp/asistente
           mkdir -p android/app/src/main/res/xml
           cp android-patch/res/xml/interaction_service.xml android/app/src/main/res/xml/interaction_service.xml
-          cp android-patch/java/com/tuapp/asistente/VoiceInteractionService.java android/app/src/main/java/com/tuapp/asistente/VoiceInteractionService.java
+          cp android-patch/java/com/tuapp/asistente/AssistantVoiceInteractionService.java android/app/src/main/java/com/tuapp/asistente/AssistantVoiceInteractionService.java
           cp android-patch/java/com/tuapp/asistente/SessionService.java android/app/src/main/java/com/tuapp/asistente/SessionService.java
 
       - name: Patch Gradle Signing
