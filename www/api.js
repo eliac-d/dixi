@@ -1,3 +1,6 @@
+const Plugins = (window.Capacitor && window.Capacitor.Plugins) ? window.Capacitor.Plugins : {};
+const TextToSpeech = Plugins.TextToSpeech;
+
 const CONFIG = {
   API_KEY: 'dix_hd9b9m2orplb',
   API_BASE: 'https://dixhub.one/v1',
@@ -14,7 +17,6 @@ var currentAudio = null;
 var runId = 0;
 var rafId = null;
 const root = document.documentElement;
-const { TextToSpeech } = Capacitor.Plugins;
 
 function unlockAudio() {
   if (!audioCtx) {
@@ -158,7 +160,6 @@ async function speak(raw, id, onFirst, setMood) {
       if (setMood) setMood(base);
       
       const textToSpeak = chunks.join(' ');
-      
       const t0 = performance.now();
       const pulse = () => {
         const t = (performance.now() - t0) / 1000;
@@ -167,13 +168,17 @@ async function speak(raw, id, onFirst, setMood) {
       };
       pulse();
 
-      await TextToSpeech.speak({
-        text: textToSpeak,
-        lang: 'es-ES',
-        rate: 1.0,
-        pitch: 1.0,
-        volume: 1.0
-      });
+      if (TextToSpeech) {
+        await TextToSpeech.speak({
+          text: textToSpeak,
+          lang: 'es-ES',
+          rate: 1.0,
+          pitch: 1.0,
+          volume: 1.0
+        });
+      } else {
+        console.warn("Plugin TextToSpeech no encontrado");
+      }
       
       cancelAnimationFrame(rafId);
       root.style.setProperty('--level', 0);
@@ -229,6 +234,6 @@ function stopAll() {
   sources = [];
   nextStart = 0;
   if (currentAudio) { try { currentAudio.pause(); } catch (_) {} currentAudio = null; }
-  try { TextToSpeech.stop(); } catch (_) {}
+  if (TextToSpeech) { try { TextToSpeech.stop(); } catch (_) {} }
   stopLevelLoop();
 }
