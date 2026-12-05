@@ -5,8 +5,7 @@ var finishType = null;
 var typeTimer = null;
 var isListeningNative = false;
 
-const { SpeechRecognition } = Capacitor.Plugins;
-const { AppLauncher } = Capacitor.Plugins;
+const { SpeechRecognition, AppLauncher, FloatingBubble } = Capacitor.Plugins;
 
 const statusEl = document.getElementById('status');
 const errorEl = document.getElementById('error');
@@ -21,8 +20,8 @@ const menu = document.getElementById('menu');
 function setState(s) {
   window.state = s;
   document.body.dataset.state = s;
-  statusEl.textContent = { idle: 'toca para hablar', listening: 'escuchando…', thinking: 'pensando…', speaking: 'hablando…' }[s] || '';
-  micBtn.classList.toggle('on', s === 'listening');
+  if(statusEl) statusEl.textContent = { idle: 'toca para hablar', listening: 'escuchando…', thinking: 'pensando…', speaking: 'hablando…' }[s] || '';
+  if(micBtn) micBtn.classList.toggle('on', s === 'listening');
   touch();
   if (s === 'thinking') startSymbols(); else stopSymbols();
   if (s === 'listening') setMood('curious');
@@ -31,6 +30,7 @@ function setState(s) {
 }
 
 function showError(msg) {
+  if(!errorEl) return;
   errorEl.textContent = msg;
   errorEl.classList.add('show');
   clearTimeout(showError._t);
@@ -106,19 +106,19 @@ function onCharTap() {
   }
 }
 
-char.addEventListener('click', onCharTap);
-micBtn.addEventListener('click', onCharTap);
+if(char) char.addEventListener('click', onCharTap);
+if(micBtn) micBtn.addEventListener('click', onCharTap);
 
-textInput.addEventListener('input', () => {
+if(textInput) textInput.addEventListener('input', () => {
   sendBtn.disabled = !textInput.value.trim();
   touch();
   look(0, 7);
 });
-textInput.addEventListener('blur', () => look(0, 0));
-textInput.addEventListener('keydown', (e) => {
+if(textInput) textInput.addEventListener('blur', () => look(0, 0));
+if(textInput) textInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.isComposing) submitText();
 });
-sendBtn.addEventListener('click', submitText);
+if(sendBtn) sendBtn.addEventListener('click', submitText);
 
 function submitText() {
   const txt = textInput.value.trim();
@@ -184,6 +184,7 @@ async function runPipeline(text) {
 }
 
 function addMessage(role, text) {
+  if(!messagesEl) return { innerHTML: '', closest: () => null };
   document.body.classList.add('chat');
   const m = document.createElement('div');
   m.className = 'msg ' + role;
@@ -197,7 +198,7 @@ function addMessage(role, text) {
 }
 
 function scrollDown() {
-  messagesEl.scrollTop = messagesEl.scrollHeight;
+  if(messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
 function showDots(body) {
@@ -301,7 +302,7 @@ function typeInto(body, text) {
   }, 20);
 }
 
-messagesEl.addEventListener('click', (e) => {
+if(messagesEl) messagesEl.addEventListener('click', (e) => {
   const b = e.target.closest('[data-copy]');
   if (!b) return;
   const code = b.closest('.code').querySelector('code').textContent;
@@ -331,6 +332,7 @@ function voiceName(v) {
 }
 
 function buildMenu() {
+  if(!menu) return;
   let h = '<h4>Voces Dix</h4>';
   for (let i = 1; i <= 10; i++) h += optHtml(String(i), 'Voz ' + i, '');
   h += '<h4>Del dispositivo</h4>' + optHtml('system', 'Predeterminada', '');
@@ -352,8 +354,8 @@ function buildMenu() {
 function setActiveVoice(v) {
   CONFIG.TTS_VOICE = v;
   localStorage.setItem('dixhub_tts_voice', v);
-  voiceLabel.textContent = voiceName(v);
-  menu.querySelectorAll('.opt').forEach((b) => b.classList.toggle('active', b.dataset.v === v));
+  if(voiceLabel) voiceLabel.textContent = voiceName(v);
+  if(menu) menu.querySelectorAll('.opt').forEach((b) => b.classList.toggle('active', b.dataset.v === v));
 }
 
 async function previewVoice(voice, btn) {
@@ -397,12 +399,12 @@ async function previewVoice(voice, btn) {
   }
 }
 
-voiceBtn.addEventListener('click', (e) => {
+if(voiceBtn) voiceBtn.addEventListener('click', (e) => {
   e.stopPropagation();
-  menu.classList.toggle('open');
+  if(menu) menu.classList.toggle('open');
 });
 document.addEventListener('click', (e) => {
-  if (!menu.contains(e.target) && !voiceBtn.contains(e.target)) menu.classList.remove('open');
+  if (menu && !menu.contains(e.target) && voiceBtn && !voiceBtn.contains(e.target)) menu.classList.remove('open');
 });
 
 buildMenu();
@@ -412,24 +414,28 @@ if ('speechSynthesis' in window) {
 }
 
 async function requestNativePermissions() {
-  try {
-    await SpeechRecognition.requestPermissions();
-  } catch (e) {}
+  try { await SpeechRecognition.requestPermissions(); } catch (e) {}
 }
 
 async function openAssistantSettings() {
   try {
-    await AppLauncher.openUrl({
-      url: 'intent:#Intent;action=android.settings.VOICE_INPUT_SETTINGS;end'
-    });
+    await AppLauncher.openUrl({ url: 'intent:#Intent;action=android.settings.VOICE_INPUT_SETTINGS;end' });
+  } catch (e) { showError('No se pudieron abrir los ajustes de asistente'); }
+}
+
+async function showFloatingBubble() {
+  try {
+    await FloatingBubble.showFloatingBubble();
   } catch (e) {
-    showError('No se pudieron abrir los ajustes de asistente');
+    showError('No se pudo mostrar la burbuja flotante');
   }
 }
 
+FloatingBubble.addListener('onBubbleMessage', (data) => {
+  console.log('Mensaje desde la burbuja:', data);
+});
+
 setTimeout(() => {
   requestNativePermissions();
-  if (confirm('¿Deseas establecer esta app como tu asistente predeterminado?')) {
-    openAssistantSettings();
-  }
+  showFloatingBubble();
 }, 2000);
