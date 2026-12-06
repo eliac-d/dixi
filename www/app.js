@@ -12,6 +12,7 @@ var SpeechRecognition = CapacitorPlugins.SpeechRecognition;
 var AppLauncher = CapacitorPlugins.AppLauncher;
 var App = CapacitorPlugins.App;
 var TextToSpeech = CapacitorPlugins.TextToSpeech;
+var AndroidBridge = window.AndroidBridge || null;
 
 var statusEl = document.getElementById('status');
 var errorEl = document.getElementById('error');
@@ -37,7 +38,22 @@ textInput.addEventListener('input', function() {
 });
 
 function saveHistory() {
-  localStorage.setItem('orbit_history', JSON.stringify(chatHistory));
+  var json = JSON.stringify(chatHistory);
+  localStorage.setItem('orbit_history', json);
+  if (AndroidBridge && AndroidBridge.saveChat) {
+    AndroidBridge.saveChat(json);
+  }
+  renderHistory();
+}
+
+function loadHistory() {
+  var json = "[]";
+  if (AndroidBridge && AndroidBridge.loadChat) {
+    json = AndroidBridge.loadChat();
+  } else {
+    json = localStorage.getItem('orbit_history') || "[]";
+  }
+  chatHistory = JSON.parse(json);
   renderHistory();
 }
 
@@ -377,5 +393,4 @@ document.addEventListener('click', function(e) {
 
 buildMenu();
 setActiveVoice(CONFIG.TTS_VOICE);
-chatHistory = JSON.parse(localStorage.getItem('orbit_history')) || [];
-renderHistory();
+loadHistory();
