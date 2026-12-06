@@ -3,8 +3,9 @@ var previewing = false;
 var previewAudio = null;
 var finishType = null;
 var typeTimer = null;
-var isListeningNative = false;
+var isDictating = false;
 var chatHistory = [];
+var currentSessionIndex = -1;
 
 var CapacitorPlugins = window.Capacitor && window.Capacitor.Plugins ? window.Capacitor.Plugins : {};
 var SpeechRecognition = CapacitorPlugins.SpeechRecognition;
@@ -24,7 +25,16 @@ var menu = document.getElementById('menu');
 var historyPanel = document.getElementById('historyPanel');
 var historyList = document.getElementById('historyList');
 var menuBtn = document.getElementById('menuBtn');
+var newChatBtn = document.getElementById('newChatBtn');
 var closeHistory = document.getElementById('closeHistory');
+var charEl = document.getElementById('char');
+
+textInput.addEventListener('input', function() {
+  this.style.height = 'auto';
+  this.style.height = (this.scrollHeight) + 'px';
+  if (this.value.length > 0) this.style.height = 'auto';
+  sendBtn.disabled = !this.value.trim();
+});
 
 function saveHistory() {
   localStorage.setItem('orbit_history', JSON.stringify(chatHistory));
@@ -47,27 +57,36 @@ function renderHistory() {
   });
 }
 
+function newChat() {
+  document.body.classList.remove('chat');
+  messagesEl.innerHTML = '';
+  currentSessionIndex = -1;
+  textInput.value = '';
+  sendBtn.disabled = true;
+  if(historyPanel) historyPanel.classList.remove('open');
+  if(typeof setState === 'function') setState('idle');
+}
+
 function loadChat(index) {
   if(!messagesEl) return;
   messagesEl.innerHTML = '';
+  currentSessionIndex = index;
   document.body.classList.add('chat');
-  chatHistory[index].messages.forEach(function(msg) { addMessageUI(msg.role, msg.content); });
+  chatHistory[index].messages.forEach(function(msg) {
+    var m = document.createElement('div');
+    m.className = 'msg ' + msg.role;
+    var b = document.createElement('div');
+    b.className = 'body';
+    if (msg.role === 'ai') b.innerHTML = md(msg.content);
+    else b.textContent = msg.content;
+    m.appendChild(b);
+    messagesEl.appendChild(m);
+  });
+  scrollDown();
   if(historyPanel) historyPanel.classList.remove('open');
 }
 
-function addMessageUI(role, text) {
-  var m = document.createElement('div');
-  m.className = 'msg ' + role;
-  var b = document.createElement('div');
-  b.className = 'body';
-  if (role === 'ai') b.innerHTML = md(text);
-  else b.textContent = text;
-  m.appendChild(b);
-  messagesEl.appendChild(m);
-  scrollDown();
-  return b;
-}
-
+newChatBtn.addEventListener('click', newChat);
 menuBtn.addEventListener('click', function() { if(historyPanel) historyPanel.classList.add('open'); });
 closeHistory.addEventListener('click', function() { if(historyPanel) historyPanel.classList.remove('open'); });
 
@@ -92,68 +111,71 @@ function showError(msg) {
   if(typeof setMood === 'function') setMood('sad', 2200);
 }
 
-async function startListeningNative() {
-  if (state !== 'idle') return;
-  if(typeof unlockAudio === 'function') unlockAudio();
-  finalTranscript = '';
-  gotResult = false;
-  setState('listening');
+async function toggleDictation() {
+  if (isDictating) {
+    if (SpeechRecognition) SpeechRecognition.stop();
+    isDictating = false;
+    if(micBtn) micBtn.classList.remove('on');
+    if(typeof setState === 'function') setState('idle');
+    return;
+  }
 
   if (!SpeechRecognition) {
-    showError('El plugin de micrófono no está listo.');
-    setState('idle');
+    showError('Plugin de micrófono no listo.');
     return;
   }
 
   try {
     var permission = await SpeechRecognition.requestPermissions();
     if (permission.speechRecognition !== 'granted') {
-      showError('Permiso de micrófono denegado');
-      setState('idle');
+      showError('Permiso denegado');
       return;
     }
 
+    isDictating = true;
+    if(micBtn) micBtn.classList.add('on');
+    textInput.value = '';
+    if(sendBtn) sendBtn.disabled = true;
+
     SpeechRecognition.removeAllListeners();
     SpeechRecognition.addListener('partialResults', function(data) {
-      if (data.matches && data.matches.length > 0) { finalTranscript = data.matches[0]; gotResult = true; }
+      if (data.matches && data.matches.length > 0) {
+        textInput.value = data.matches[0];
+        if(sendBtn) sendBtn.disabled = false;
+      }
     });
 
     SpeechRecognition.addListener('listeningState', function(data) {
       if (data.status === 'stopped') {
-        isListeningNative = false;
-        if (gotResult && finalTranscript.trim()) runPipeline(finalTranscript.trim());
-        else setState('idle');
+        isDictating = false;
+        if(micBtn) micBtn.classList.remove('on');
       }
     });
 
-    await SpeechRecognition.start({ language: 'es-ES', maxResults: 1, partialResults: true, popup: false });
-    isListeningNative = true;
+    await SpeechRecognition.start({ language: 'es-ES', partialResults: true, popup: false });
   } catch (e) {
-    showError('Error de micrófono');
-    setState('idle');
-  }
-}
-
-function stopListeningNative() {
-  if (isListeningNative && SpeechRecognition) {
-    SpeechRecognition.stop();
-    isListeningNative = false;
+    isDictating = false;
+    if(micBtn) micBtn.classList.remove('on');
   }
 }
 
 function onCharTap() {
   if (typeof bump === 'function') bump('hop');
-  if (typeof setMood === 'function') setMood('happy', 1000);
+  charEl.classList.add('spinning');
+  if (typeof setMood === 'function') setMood('happy', 1500);
+  setTimeout(function() { charEl.classList.remove('spinning'); }, 1500);
 }
 
-var charEl = document.getElementById('char');
 if(charEl) charEl.addEventListener('click', onCharTap);
-if(micBtn) micBtn.addEventListener('click', startListeningNative);
+if(micBtn) micBtn.addEventListener('click', toggleDictation);
 
 if(textInput) {
-  textInput.addEventListener('input', function() { if(sendBtn) sendBtn.disabled = !textInput.value.trim(); if(typeof touch === 'function') touch(); if(typeof look === 'function') look(0, 7); });
-  textInput.addEventListener('blur', function() { if(typeof look === 'function') look(0, 0); });
-  textInput.addEventListener('keydown', function(e) { if (e.key === 'Enter' && !e.isComposing) submitText(); });
+  textInput.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      submitText();
+    }
+  });
 }
 if(sendBtn) sendBtn.addEventListener('click', submitText);
 
@@ -163,8 +185,9 @@ function submitText() {
   if (!txt) return;
   if(typeof unlockAudio === 'function') unlockAudio();
   textInput.value = '';
+  textInput.style.height = 'auto';
   if(sendBtn) sendBtn.disabled = true;
-  if (state === 'listening') stopListeningNative();
+  if (isDictating && SpeechRecognition) { SpeechRecognition.stop(); isDictating = false; }
   if(typeof bump === 'function') bump('nod');
   runPipeline(txt);
 }
@@ -173,12 +196,12 @@ async function runPipeline(text) {
   if(typeof stopAll === 'function') stopAll();
   var id = ++runId;
   
-  var currentChat = chatHistory[chatHistory.length - 1];
-  if (!currentChat || currentChat.messages.length > 20) {
-    currentChat = { title: text.substring(0, 30) + (text.length > 30 ? '...' : ''), messages: [] };
-    chatHistory.push(currentChat);
+  if (currentSessionIndex === -1) {
+    chatHistory.push({ title: text.substring(0, 30) + (text.length > 30 ? '...' : ''), messages: [] });
+    currentSessionIndex = chatHistory.length - 1;
   }
   
+  var currentChat = chatHistory[currentSessionIndex];
   currentChat.messages.push({ role: 'user', content: text });
   saveHistory();
   
@@ -201,11 +224,7 @@ async function runPipeline(text) {
   
   try {
     var reply = await callAI(text);
-    if (id !== runId) {
-      var m = aiBody.closest('.msg');
-      if (m && !revealed) m.remove();
-      return;
-    }
+    if (id !== runId) return;
     if (!reply) { aiBody.textContent = 'No recibí respuesta.'; return setState('idle'); }
     fallback = setTimeout(function() { reveal(reply); }, 3000);
     await speak(reply, id, function() {
@@ -250,7 +269,6 @@ function inl(s) {
     p = p.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
     p = p.replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, function(m, a, b) { return '<strong>' + (a || b) + '</strong>'; });
     p = p.replace(/(^|[^*\w])\*([^*\s][^*]*)\*(?!\*)/g, '$1<em>$2</em>');
-    p = p.replace(/~~([^~]+)~~/g, '<del>$1</del>');
     return p;
   }).join('');
 }
@@ -276,11 +294,6 @@ function md(src) {
       while (i < L.length && re.test(L[i])) { items.push(L[i].replace(re, '')); i++; }
       out += (ord ? '<ol>' : '<ul>') + items.map(function(x) { return '<li>' + inl(x) + '</li>'; }).join('') + (ord ? '</ol>' : '</ul>'); continue;
     }
-    if (/^\s*>/.test(l)) {
-      flush(); var q = [];
-      while (i < L.length && /^\s*>/.test(L[i])) { q.push(L[i].replace(/^\s*>\s?/, '')); i++; }
-      out += '<blockquote>' + q.map(inl).join('<br>') + '</blockquote>'; continue;
-    }
     if (TB.test(l)) {
       flush(); var rows = [];
       while (i < L.length && TB.test(L[i])) { rows.push(L[i]); i++; }
@@ -303,12 +316,6 @@ function typeInto(body, text) {
     body.innerHTML = md(chars.slice(0, i).join('')); scrollDown();
   }, 20);
 }
-
-if(messagesEl) messagesEl.addEventListener('click', function(e) {
-  var b = e.target.closest('[data-copy]'); if (!b) return;
-  var code = b.closest('.code').querySelector('code').textContent;
-  if (navigator.clipboard) navigator.clipboard.writeText(code).then(function() { b.textContent = 'Copiado'; setTimeout(function() { b.textContent = 'Copiar'; }, 1500); });
-});
 
 var FEM = /helena|sabina|laura|paulina|m[oó]nica|elvira|dalia|luc[ií]a|female|mujer|sof[ií]a|paloma|elena|camila|catalina|marisol|esperanza|salom[eé]|ximena|valentina|florencia|mar[ií]a/i;
 var MAS = /pablo|jorge|ra[uú]l|diego|[aá]lvaro|male|hombre|juan|carlos|enrique|miguel|pedro|alonso|arnau|tom[aá]s|gonzalo|andr[eé]s|luciano|jaime|bernardo/i;
@@ -363,9 +370,10 @@ if(voiceBtn) voiceBtn.addEventListener('click', function(e) { e.stopPropagation(
 
 document.addEventListener('click', function(e) {
   if (menu && !menu.contains(e.target) && voiceBtn && !voiceBtn.contains(e.target)) menu.classList.remove('open');
-  if (historyPanel && historyPanel.classList.contains('open') && !historyPanel.contains(e.target) && e.target !== menuBtn && !menuBtn.contains(e.target)) historyPanel.classList.remove('open');
+  if (historyPanel && historyPanel.classList.contains('open') && !historyPanel.contains(e.target) && e.target !== menuBtn && !menuBtn.contains(e.target)) {
+    historyPanel.classList.remove('open');
+  }
 });
-if(messagesEl) messagesEl.addEventListener('pointerdown', function() { if (menu) menu.classList.remove('open'); if (historyPanel) historyPanel.classList.remove('open'); });
 
 buildMenu();
 setActiveVoice(CONFIG.TTS_VOICE);
