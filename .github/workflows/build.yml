@@ -31,16 +31,11 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Download Icon from URL
-        run: |
-          mkdir -p assets
-          curl -L "https://cdn.dixhub.one/me/1x18_20261206-r2x1-k0q0-25e1.jpg" -o assets/icon.png
+      - name: Add Android Platform
+        run: npx cap add android
 
       - name: Generate Icons and Splash
         run: npx capacitor-assets generate --android
-
-      - name: Add Android Platform
-        run: npx cap add android
 
       - name: Patch AndroidX Window Version
         run: |
