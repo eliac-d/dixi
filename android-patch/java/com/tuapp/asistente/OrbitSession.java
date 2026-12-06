@@ -11,6 +11,7 @@ import android.speech.tts.TextToSpeech;
 import android.service.voice.VoiceInteractionSession;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -37,15 +38,20 @@ public class OrbitSession extends VoiceInteractionSession {
         
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT
+            FrameLayout.LayoutParams.MATCH_PARENT // Usar MATCH_PARENT asegura que el WebView ocupe el espacio y se vea
         );
         params.gravity = Gravity.BOTTOM;
 
         webView = new WebView(getContext());
+        webView.setLayoutParams(new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        webView.setBackgroundColor(Color.TRANSPARENT);
+        
+        webView.setBackgroundColor(Color.TRANSPARENT); // Transparente para que se vea el fondo del celular
         webView.setWebViewClient(new WebViewClient());
         
         webView.addJavascriptInterface(new WebAppInterface(), "AndroidBridge");
@@ -61,11 +67,6 @@ public class OrbitSession extends VoiceInteractionSession {
         });
 
         return rootLayout;
-    }
-
-    @Override
-    public void onShow(Bundle args, int showFlags) {
-        super.onShow(args, showFlags);
     }
 
     private void setupSpeechRecognizer() {
