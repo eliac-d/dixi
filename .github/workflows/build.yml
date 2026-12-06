@@ -50,10 +50,6 @@ jobs:
           cp android-patch/java/com/tuapp/asistente/SessionService.java android/app/src/main/java/com/tuapp/asistente/
           cp android-patch/java/com/tuapp/asistente/AssistantRecognitionService.java android/app/src/main/java/com/tuapp/asistente/
           cp android-patch/java/com/tuapp/asistente/OrbitSession.java android/app/src/main/java/com/tuapp/asistente/
-          cp android-patch/java/com/tuapp/asistente/OrbView.java android/app/src/main/java/com/tuapp/asistente/
-          cp android-patch/java/com/tuapp/asistente/MainActivity.java android/app/src/main/java/com/tuapp/asistente/
-          rm -f android/app/src/main/java/com/tuapp/asistente/MainActivity.kt
-          rm -rf android/app/src/main/assets/public
 
       - name: Patch Gradle Signing
         run: |
