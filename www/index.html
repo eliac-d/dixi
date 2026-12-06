@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Orbit</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -29,23 +29,16 @@
 <div class="app">
   <div class="stage" id="stage">
     <div class="char" id="char" data-mood="neutral">
-      <div class="halo"></div>
-      <div class="seat"></div>
-      <div class="rings" id="rings">
-        <div class="ring"></div>
-        <div class="ring"></div>
-      </div>
       <div class="lean" id="lean">
         <div class="breath">
           <div class="orb">
-            <div class="eyes" id="eyes">
-              <div class="eye l"><i></i></div>
-              <div class="eye r"><i></i></div>
+            <div class="orb-inner">
+              <div class="eye l"></div>
+              <div class="eye r"></div>
             </div>
           </div>
         </div>
       </div>
-      <div class="bubble"><span id="sym"></span></div>
     </div>
     <div class="hello">¿En qué te ayudo?</div>
     <div class="sub">Toca al personaje para hablar o escribe abajo</div>
