@@ -2,25 +2,23 @@
 body.chat{--s:70px}
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{height:100%;overflow:hidden;background:var(--bg)}
-body{font-family:'Figtree',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:var(--text);-webkit-tap-highlight-color:transparent;display:flex;flex-direction:column;height:100dvh;}
-
-.app{display:flex;flex-direction:column;flex:1;min-height:0;width:100%;max-width:760px;margin:0 auto;position:relative;}
+body{font-family:'Figtree',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:var(--text);-webkit-tap-highlight-color:transparent;position:fixed;top:0;left:0;right:0;bottom:0;}
 
 .top-bar { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: calc(10px + env(safe-area-inset-top, 0px)) 20px 10px 20px; z-index: 100; }
 .icon-btn { background: transparent; border: none; color: #fff; cursor: pointer; padding: 8px; }
 .icon-btn svg { width: 24px; height: 24px; }
 
-/* EL ORBE SE QUEDA FIJO ARRIBA */
-.stage{display:flex;flex-direction:column;align-items:center;justify-content:center;flex: 0 0 45vh;text-align:center;z-index: 10; padding-top: calc(30px + env(safe-area-inset-top, 0px)); transition: flex-basis .4s ease, opacity .3s ease;}
-body.chat .stage{flex: 0 0 140px; padding-top: calc(20px + env(safe-area-inset-top, 0px));}
+/* EL ORBE SE QUEDA ANCLADO ARRIBA */
+.stage{position: absolute; top: 0; left: 0; right: 0; height: 45vh; display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index: 10; padding-top: calc(40px + env(safe-area-inset-top, 0px)); transition: height .4s ease, opacity .3s ease;}
+body.chat .stage{height: 140px; padding-top: calc(20px + env(safe-area-inset-top, 0px));}
 body.chat .hello, body.chat .sub, body.chat .status { display: none; }
 
 .hello{font-size:1.65rem;font-weight:600;letter-spacing:-.02em;margin-top:22px}
 .sub{color:var(--muted);font-size:.95rem;margin-top:6px}
 .status{color:var(--muted);font-size:.8rem;margin-top:8px;height:1.1em}
 
-/* LOS MENSAJES CREZEN Y HACEN SCROLL */
-.messages{flex:1;overflow-y:auto;padding:10px 20px 20px;display:flex;flex-direction:column;gap:22px;opacity: 0; transition: opacity 0.4s ease; pointer-events: none;}
+/* LOS MENSAJES HACEN SCROLL EN EL MEDIO */
+.messages{position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow-y:auto;padding:160px 20px 100px;display:flex;flex-direction:column;gap:22px;opacity: 0; transition: opacity 0.4s ease; pointer-events: none; z-index: 5;}
 body.chat .messages{opacity: 1; pointer-events: auto;}
 .messages::-webkit-scrollbar{width:6px}
 .messages::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
@@ -52,8 +50,8 @@ body.chat .messages{opacity: 1; pointer-events: auto;}
 .dots span:nth-child(3){animation-delay:.3s}
 @keyframes dot{0%,60%,100%{opacity:.3;transform:translateY(0)}30%{opacity:1;transform:translateY(-4px)}}
 
-/* EL DOCK SE QUEDA ABAJO DEL TODO */
-.dock{flex-shrink:0;padding:8px 16px calc(10px + env(safe-area-inset-bottom, 0px));z-index: 20;background:var(--bg);}
+/* EL DOCK ANCLADO ABAJO (SOLO ESTO SUBE CON EL TECLADO) */
+.dock{position: absolute; bottom: 0; left: 0; right: 0; padding:8px 16px calc(10px + env(safe-area-inset-bottom, 0px));z-index: 20;background:var(--bg);}
 .composer{display:flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:28px;padding:6px 6px 6px 8px;transition:border-color .2s,box-shadow .2s}
 .composer:focus-within{border-color:#3b3b44;box-shadow:0 0 0 4px rgba(255,255,255,.04)}
 .composer textarea{flex:1;min-width:0;background:transparent;border:none;outline:none;color:var(--text);font:inherit;font-size:1rem;padding:10px 6px;resize:none;max-height:100px;overflow-y:auto;}
@@ -91,19 +89,18 @@ body.chat .messages{opacity: 1; pointer-events: auto;}
 .history-item:hover { background: var(--surface-2); }
 .close-history { background: transparent; border: none; color: #fff; font-size: 1.5rem; float: right; cursor: pointer; }
 
-/* EL ORBE PLANO (IDÉNTICO A TU IMAGEN) */
-.char{position:relative;width:var(--s);height:calc(var(--s)*1.1);cursor:pointer;transition:all .5s ease;transform-origin:50% 100%;flex-shrink:0;display:flex;justify-content:center;align-items:center;}
+/* ORBE PLANO PROPORCIONAL (IDÉNTICO EN LA APP Y EN LA BURBUJA) */
+.char{position:relative;width:var(--s);height:calc(var(--s)*1.1);cursor:pointer;transition:all .5s ease;transform-origin:50% 100%;flex-shrink:0;display:flex;justify-content:center;align-items:center;margin-bottom:10px;}
 .lean{position:absolute;left:0;top:0;width:100%;height:var(--s);transform-origin:50% 100%;transform:translate(calc(var(--bx,0)*1%),var(--sink,0%)) rotate(calc(var(--bx,0)*.8deg + var(--tilt,0deg))) scale(calc(1 + var(--level)*.04),calc(1 + var(--level)*.06));transition:transform .4s cubic-bezier(.3,.8,.3,1)}
 body[data-state="speaking"] .lean{transition:transform .08s linear}
 .breath{width:100%;height:100%;transform-origin:50% 100%;animation:breathe 4.5s ease-in-out infinite}
 @keyframes breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.018,.982)}}
+
 .orb{position:absolute;inset:0;border-radius:50%;background:#ffffff;box-shadow: 0 10px 30px rgba(0,0,0,0.2);}
-.orb-inner { position: absolute; top: 30%; left: 15%; right: 15%; bottom: 20%; background: #000; border-radius: 50%; display: flex; justify-content: center; align-items: center; gap: 18px; }
-.eye{position:relative;width:12px;height:28px;background:#fff;border-radius:10px;animation:blink 5.5s infinite;transition:all .3s ease;}
-.eye.l{left:0}
-.eye.r{left:0}
+.orb-inner { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 65%; height: 42%; background: #000; border-radius: 50%; display: flex; justify-content: center; align-items: center; gap: 15%; }
+.eye{position:relative;width:13%;height:40%;background:#fff;border-radius:50%;animation:blink 5.5s infinite;transition:all .3s ease;}
 @keyframes blink{0%,90%,100%{transform:scaleY(1)}93%,96%{transform:scaleY(.1)}}
-body[data-state="thinking"] .eye.l{transform:rotate(-15deg) scaleY(0.8);}
-body[data-state="thinking"] .eye.r{transform:rotate(15deg) scaleY(0.8);}
-body[data-state="listening"] .eye{height:32px;}
-body[data-state="speaking"] .eye{height:calc(28px * (1 - var(--level)*0.3));}
+body[data-state="thinking"] .eye:nth-child(1){transform:rotate(-15deg) scaleY(0.8);}
+body[data-state="thinking"] .eye:nth-child(2){transform:rotate(15deg) scaleY(0.8);}
+body[data-state="listening"] .eye{height:50%;}
+body[data-state="speaking"] .eye{height:calc(40% * (1 - var(--level)*0.3));}
