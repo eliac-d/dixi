@@ -1,10 +1,10 @@
-:root{--bg:#09090b;--surface:#141417;--surface-2:#1c1c21;--line:#26262c;--text:#ececf1;--muted:#8a8a96;--level:0;--s:180px}
-body.chat{--s:90px}
+:root{--bg:#09090b;--surface:#141417;--surface-2:#1c1c21;--line:#26262c;--text:#ececf1;--muted:#8a8a96;--level:0;--s:160px}
+body.chat{--s:70px}
 *{margin:0;padding:0;box-sizing:border-box}
-html,body{height:100%;overflow:hidden}
-body{font-family:'Figtree',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;background:var(--bg);color:var(--text);display:flex;flex-direction:column;height:100dvh;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;overflow:hidden;background:var(--bg)}
+body{font-family:'Figtree',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:var(--text);display:flex;flex-direction:column;-webkit-tap-highlight-color:transparent}
 
-.app{display:flex;flex-direction:column;flex:1;min-height:0;width:100%;max-width:760px;margin:0 auto;position:relative}
+.app{display:flex;flex-direction:column;flex:1;min-height:0;width:100%;max-width:760px;margin:0 auto;position:relative;height:100%;}
 
 .top-bar { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; padding: calc(10px + env(safe-area-inset-top, 0px)) 20px 10px 20px; z-index: 100; }
 .icon-btn { background: transparent; border: none; color: #fff; cursor: pointer; padding: 8px; }
@@ -50,7 +50,7 @@ body.chat .messages{opacity: 1; padding-top: 10px; padding-bottom: 10px;}
 .dots span:nth-child(3){animation-delay:.3s}
 @keyframes dot{0%,60%,100%{opacity:.3;transform:translateY(0)}30%{opacity:1;transform:translateY(-4px)}}
 
-.dock{flex-shrink:0;padding:8px 16px calc(10px + env(safe-area-inset-bottom, 0px));position:relative;z-index:20;}
+.dock{flex-shrink:0;padding:8px 16px calc(10px + env(safe-area-inset-bottom, 0px));position:relative;z-index:20;background:var(--bg)}
 .composer{display:flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:28px;padding:6px 6px 6px 8px;transition:border-color .2s,box-shadow .2s}
 .composer:focus-within{border-color:#3b3b44;box-shadow:0 0 0 4px rgba(255,255,255,.04)}
 .composer input{flex:1;min-width:0;background:transparent;border:none;outline:none;color:var(--text);font:inherit;font-size:1rem;padding:10px 6px}
@@ -88,10 +88,8 @@ body.chat .messages{opacity: 1; padding-top: 10px; padding-bottom: 10px;}
 .history-item:hover { background: var(--surface-2); }
 .close-history { background: transparent; border: none; color: #fff; font-size: 1.5rem; float: right; cursor: pointer; }
 
-/* NUEVO PERSONAJE (Estilo Logo Orbit) */
-.char{--tint:255,255,255;position:relative;width:var(--s);height:calc(var(--s)*1.1);cursor:pointer;transition:all .5s ease;transform-origin:50% 100%;flex-shrink:0;display:flex;justify-content:center;align-items:center}
-
-.ring { position: absolute; width: 130%; height: 50%; border: 3px solid rgba(255,255,255,0.8); border-radius: 50%; transform: rotate(-25deg); box-shadow: 0 0 15px rgba(255,255,255,0.3); pointer-events: none; }
+/* NUEVO PERSONAJE LIMPIO (Orbe Blanco) */
+.char{--tint:255,255,255;position:relative;width:var(--s);height:calc(var(--s)*1.1);cursor:pointer;transition:all .5s ease;transform-origin:50% 100%;flex-shrink:0;display:flex;justify-content:center;align-items:center; margin-bottom: 10px;}
 
 .halo{position:absolute;left:-30%;top:-30%;width:160%;height:160%;border-radius:50%;background:radial-gradient(circle,rgba(var(--tint),.15) 0%,transparent 60%);opacity:.35;pointer-events:none;transition:opacity .3s}
 body[data-state="thinking"] .halo{animation:haloBreath 2.2s ease-in-out infinite}
@@ -107,14 +105,14 @@ body[data-state="speaking"] .lean{transition:transform .08s linear}
 .breath{width:100%;height:100%;transform-origin:50% 100%;animation:breathe 4.5s ease-in-out infinite}
 @keyframes breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.018,.982)}}
 
-.orb{position:absolute;left:0;right:0;top:0;bottom:0;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 36% 26%,#333 0%,#111 40%,#000 100%);box-shadow:inset -8px -14px 28px rgba(0,0,0,.8),inset 6px 8px 22px rgba(255,255,255,.1),0 14px 34px rgba(0,0,0,.6)}
+.orb{position:absolute;left:0;right:0;top:0;bottom:0;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 35% 30%, #ffffff 0%, #e0e0e0 40%, #a0a0a0 100%);box-shadow:inset -8px -14px 28px rgba(0,0,0,.15),inset 6px 8px 22px rgba(255,255,255,.8),0 14px 34px rgba(0,0,0,.5)}
 
 .eyes{position:absolute;inset:0;transform:translate(calc(var(--lx,0)*1%),calc(var(--ly,0)*1%));transition:transform .45s cubic-bezier(.3,.8,.3,1)}
-.eye{position:absolute;top:46%;width:11%;height:25%;margin:-12.5% 0 0 -5.5%;animation:blink 5.5s infinite;transition:scale .3s,translate .3s}
-.eye.l{left:36%}
-.eye.r{left:64%;animation-delay:.04s}
+.eye{position:absolute;top:46%;width:12px;height:28px;margin:-14px 0 0 -6px;animation:blink 5.5s infinite;transition:scale .3s,translate .3s}
+.eye.l{left:38%}
+.eye.r{left:62%;animation-delay:.04s}
 @keyframes blink{0%,90%,100%{transform:scaleY(1)}93%,96%{transform:scaleY(.08)}}
-.eye i{position:absolute;left:0;right:0;top:0;height:100%;border-radius:999px;background:#fff;box-shadow: 0 0 10px rgba(255,255,255,0.8);transition:clip-path .3s,height .3s,top .3s,border-radius .3s,transform .3s}
+.eye i{position:absolute;left:0;right:0;top:0;height:100%;border-radius:10px;background:#000;transition:clip-path .3s,height .3s,top .3s,border-radius .3s,transform .3s}
 
 .char[data-mood="angry"] .eye.l i{clip-path:polygon(0 0,100% 42%,100% 100%,0 100%)}
 .char[data-mood="angry"] .eye.r i{clip-path:polygon(0 42%,100% 0,100% 100%,0 100%)}
