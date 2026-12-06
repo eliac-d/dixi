@@ -1,11 +1,29 @@
 var CapacitorPlugins = window.Capacitor && window.Capacitor.Plugins ? window.Capacitor.Plugins : {};
 var TextToSpeech = CapacitorPlugins.TextToSpeech;
 
+function readVoice() {
+  var v = '';
+  try {
+    if (window.AndroidBridge && window.AndroidBridge.loadVoice) v = String(window.AndroidBridge.loadVoice() || '');
+  } catch (e) {}
+  if (!v) {
+    try { v = localStorage.getItem('dixhub_tts_voice') || ''; } catch (e) {}
+  }
+  return v || '3';
+}
+
+function persistVoice(v) {
+  try { localStorage.setItem('dixhub_tts_voice', v); } catch (e) {}
+  try {
+    if (window.AndroidBridge && window.AndroidBridge.saveVoice) window.AndroidBridge.saveVoice(String(v));
+  } catch (e) {}
+}
+
 var CONFIG = {
   API_KEY: 'dix_hd9b9m2orplb',
   API_BASE: 'https://dixhub.one/v1',
   LANG: 'es-ES',
-  TTS_VOICE: localStorage.getItem('dixhub_tts_voice') || '3'
+  TTS_VOICE: readVoice()
 };
 
 var audioCtx = null;
@@ -102,12 +120,93 @@ function playBlob(buffer) {
 
 var isSys = function(v) { return v === 'system' || v.startsWith('sys:'); };
 
+function decodeEntities(s) {
+  return String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+}
+
+var CODE_WORD = /^(?:const|let|var|function|async|class|import|export|return|def|elif|except|public|private|protected|static|namespace|using|package)\s/;
+var CODE_DIRECTIVE = /^(?:#include|#define|@import|@media|@keyframes)\b/;
+var CODE_SQL = /^(?:SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP)\s/;
+var CODE_SHELL = /^(?:npm|pip3?|git|sudo|cd|mkdir|curl|node|python3?|yarn|apt|chmod)\s+[-\w.\/@:]/;
+
+function looksCode(line) {
+  var s = line.trim();
+  if (!s || /^\|/.test(s)) return false;
+  if (/^[-*+•]\s|^\d{1,3}[.)]\s|^#{1,6}\s|^>/.test(s)) return false;
+  return CODE_WORD.test(s) || CODE_DIRECTIVE.test(s) || CODE_SQL.test(s) || CODE_SHELL.test(s) ||
+    /^<\/?[a-zA-Z][\w-]*(\s[^>]*)?\/?>/.test(s) ||
+    /[{};]$/.test(s) ||
+    /^[})\]]+[;,]?$/.test(s) ||
+    /=>|===|!==|&&|\|\|/.test(s) ||
+    /^(\/\/|\/\*|\*\/?\s|#!)/.test(s) ||
+    /^[\w.$\[\]'"-]+\s*[:=]\s*\S.*[;,]$/.test(s) ||
+    /^[A-Za-z_$][\w$.]*\(.*\)$/.test(s);
+}
+
+function guessLang(arr) {
+  var s = arr.join('\n');
+  if (/^\s*<\/?[a-z!]/im.test(s) && /<\/\w+>|<\w+[^>]*>/.test(s)) return 'html';
+  if (/^\s*(def |import \w+|from \w+ import|print\()/m.test(s)) return 'python';
+  if (/^\s*(npm|git|cd|sudo|pip3?|mkdir|curl|apt|chmod)\s/m.test(s)) return 'bash';
+  if (/^\s*(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP)\s/m.test(s)) return 'sql';
+  if (/[.#]?[\w-]+\s*\{[^}]*:[^}]*;/.test(s)) return 'css';
+  if (/\b(const|let|var|function)\b|=>/.test(s)) return 'javascript';
+  return '';
+}
+
+function fenceLooseCode(lines) {
+  var out = [], i = 0, fence = false;
+  while (i < lines.length) {
+    var l = lines[i];
+    if (/^\s*```/.test(l)) { fence = !fence; out.push(l); i++; continue; }
+    if (fence || !looksCode(l)) { out.push(l); i++; continue; }
+    var j = i, last = i, n = 0;
+    while (j < lines.length && !/^\s*```/.test(lines[j])) {
+      if (looksCode(lines[j])) { last = j; n++; j++; }
+      else if (!lines[j].trim() && j + 1 < lines.length && looksCode(lines[j + 1])) j++;
+      else if (n > 0 && /^(?: {2,}|\t)\S/.test(lines[j])) { last = j; j++; }
+      else break;
+    }
+    if (n >= 2) {
+      var block = lines.slice(i, last + 1);
+      out.push('```' + guessLang(block));
+      for (var k = 0; k < block.length; k++) out.push(block[k]);
+      out.push('```');
+      i = last + 1;
+    } else {
+      out.push(l);
+      i++;
+    }
+  }
+  return out;
+}
+
+function normalizeReply(src) {
+  var t = String(src == null ? '' : src).replace(/\r\n?/g, '\n');
+  if (t.indexOf('\n') === -1 && /\\n/.test(t)) t = t.replace(/\\n/g, '\n').replace(/\\t/g, '  ');
+  t = t.replace(/<pre[^>]*>\s*<code([^>]*)>([\s\S]*?)<\/code>\s*<\/pre>/gi, function(m, attrs, code) {
+    var lm = /language-([\w+#-]+)/.exec(attrs || '');
+    return '\n```' + (lm ? lm[1] : '') + '\n' + decodeEntities(code) + '\n```\n';
+  });
+  t = t.replace(/~~~/g, '```');
+  t = t.replace(/([^\n])(```)/g, '$1\n$2');
+  t = t.replace(/^([ \t]*```)([\w+#-]+)[ \t]+(\S.*)$/gm, '$1$2\n$3');
+  return fenceLooseCode(t.split('\n')).join('\n');
+}
+
 function toSpeech(t) {
+  t = normalizeReply(t);
   var codeSaid = false;
   t = t.replace(/```[\s\S]*?(```|$)/g, function() {
     if (codeSaid) return ' ';
     codeSaid = true;
     return '\nTe dejé el código en pantalla.\n';
+  });
+  var tableSaid = false;
+  t = t.replace(/(?:^[ \t]*\|.*\|[ \t]*(?:\n|$))+/gm, function() {
+    if (tableSaid) return ' ';
+    tableSaid = true;
+    return '\nTe dejé una tabla en pantalla.\n';
   });
   t = t.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ');
   t = t.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
@@ -117,7 +216,10 @@ function toSpeech(t) {
   t = t.replace(/^\s{0,3}#{1,6}\s*(.*)$/gm, '$1.');
   t = t.replace(/^\s*[-*+•]\s+/gm, '').replace(/^\s*\d{1,3}[.)]\s+/gm, '').replace(/^\s*>\s?/gm, '');
   t = t.replace(/^\s*\|?[-:| ]{3,}\|?\s*$/gm, ' ').replace(/\|/g, ', ');
-  t = t.replace(/\d[\d.,]{9,}\d|\d{10,}/g, ' una larga numeración ');
+  t = t.replace(/(?<![\p{L}\p{N}])[\p{L}\p{N}_$]+(?:\.[\p{L}\p{N}_$]+){2,}(?![\p{L}\p{N}])/gu, ' ');
+  t = t.replace(/(?<![\p{L}\p{N}])[\p{L}\p{N}]+(?:_[\p{L}\p{N}]+)+(?![\p{L}\p{N}])/gu, ' ');
+  t = t.replace(/(?<![\p{L}\p{N}])\p{Ll}+(?:\p{Lu}\p{Ll}+){2,}\p{N}*(?![\p{L}\p{N}])/gu, ' ');
+  t = t.replace(/\d(?:[\d.,]*\d)?/g, function(m) { return m.replace(/\D/g, '').length >= 8 ? ' un número largo ' : m; });
   t = t.replace(/(?<![\p{L}\p{N}])(?=[A-Za-z_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{14,}(?![\p{L}\p{N}])/gu, ' una cadena larga ');
   t = t.replace(/[A-Za-z0-9_-]{28,}/g, ' una cadena larga ');
   t = t.replace(/(\d)\.(?=\d{1,2}(?!\d)|\d{4,})/g, '$1,');
@@ -157,13 +259,14 @@ async function speak(raw, id, onFirst, setMood) {
   var chunks = splitText(toSpeech(raw));
   if (!chunks.length) return;
   var base = typeof moodOf === 'function' ? (moodOf(raw) || 'neutral') : 'neutral';
-  var voice = CONFIG.TTS_VOICE;
+  var voice = readVoice() || CONFIG.TTS_VOICE;
+  CONFIG.TTS_VOICE = voice;
 
   if (isSys(voice)) {
     try {
       if (onFirst) onFirst();
       if (setMood) setMood(base);
-      
+
       var textToSpeak = chunks.join(' ');
       var t0 = performance.now();
       var pulse = function() {
@@ -175,8 +278,11 @@ async function speak(raw, id, onFirst, setMood) {
 
       if (TextToSpeech) {
         await TextToSpeech.speak({ text: textToSpeak, lang: 'es-ES', rate: 1.0, pitch: 1.0, volume: 1.0 });
+      } else if (window.AndroidBridge && window.AndroidBridge.speak) {
+        window.AndroidBridge.speak(textToSpeak);
+        await new Promise(function(r) { setTimeout(r, Math.min(45000, 600 + textToSpeak.length * 65)); });
       }
-      
+
       cancelAnimationFrame(rafId);
       root.style.setProperty('--level', 0);
     } catch (e) {}
@@ -196,7 +302,7 @@ async function speak(raw, id, onFirst, setMood) {
   startLevelLoop();
   var tail = Promise.resolve();
   var first = true;
-  
+
   var started = function(c) {
     return function() {
       if (id !== runId) return;
