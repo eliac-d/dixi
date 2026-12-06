@@ -31,11 +31,9 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      # AQUÍ DESCARGAMOS TU IMAGEN DESDE LA URL
       - name: Download Icon from URL
         run: |
           mkdir -p assets
-          # Cambia el enlace de abajo por el de tu imagen real
           curl -L "https://cdn.dixhub.one/me/1x18_20261206-r2x1-k0q0-25e1.jpg" -o assets/icon.png
 
       - name: Generate Icons and Splash
@@ -51,15 +49,15 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
-     - name: Patch Android Manifest and Native Files
-  run: |
-    cp android-patch/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
-    mkdir -p android/app/src/main/java/com/tuapp/asistente
-    mkdir -p android/app/src/main/res/xml
-    cp android-patch/res/xml/interaction_service.xml android/app/src/main/res/xml/interaction_service.xml
-    cp android-patch/java/com/tuapp/asistente/AssistantVoiceInteractionService.java android/app/src/main/java/com/tuapp/asistente/AssistantVoiceInteractionService.java
-    cp android-patch/java/com/tuapp/asistente/SessionService.java android/app/src/main/java/com/tuapp/asistente/SessionService.java
-    cp android-patch/java/com/tuapp/asistente/OrbitSession.java android/app/src/main/java/com/tuapp/asistente/OrbitSession.java
+      - name: Patch Android Manifest and Native Files
+        run: |
+          cp android-patch/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          mkdir -p android/app/src/main/java/com/tuapp/asistente
+          mkdir -p android/app/src/main/res/xml
+          cp android-patch/res/xml/interaction_service.xml android/app/src/main/res/xml/interaction_service.xml
+          cp android-patch/java/com/tuapp/asistente/AssistantVoiceInteractionService.java android/app/src/main/java/com/tuapp/asistente/
+          cp android-patch/java/com/tuapp/asistente/SessionService.java android/app/src/main/java/com/tuapp/asistente/
+          cp android-patch/java/com/tuapp/asistente/OrbitSession.java android/app/src/main/java/com/tuapp/asistente/
 
       - name: Patch Gradle Signing
         run: |
