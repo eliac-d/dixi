@@ -181,6 +181,36 @@ function fenceLooseCode(lines) {
   return out;
 }
 
+var FENCE_LANGS = /^(?:html|css|js|javascript|jsx|ts|typescript|tsx|python|py|java|kotlin|swift|json|xml|yaml|yml|bash|sh|shell|sql|php|c|cpp|csharp|cs|go|rust|ruby|dart|lua|md|markdown|text|txt)$/i;
+
+function repairFences(lines) {
+  var out = [], inFence = false;
+  for (var i = 0; i < lines.length; i++) {
+    var l = lines[i];
+    var f = /^\s*(`{3,})\s*(.*)$/.exec(l);
+    if (f) {
+      var info = f[2].trim();
+      if (inFence) {
+        if (info && /^[*_]*\s*[\w+#.-]+$/.test(info)) continue;
+        inFence = false;
+        out.push('```');
+      } else {
+        inFence = true;
+        var lang = info.replace(/^[*_\s]+/, '').replace(/[*_\s]+$/, '');
+        out.push('```' + (/^[\w+#.-]*$/.test(lang) ? lang : ''));
+      }
+      continue;
+    }
+    if (!inFence) {
+      var b = /^\s*`{1,2}\s*[*_]*\s*([A-Za-z+#]+)\s*$/.exec(l);
+      if (b && FENCE_LANGS.test(b[1])) { inFence = true; out.push('```' + b[1].toLowerCase()); continue; }
+      if (/^\s*`{1,2}\s*$/.test(l)) continue;
+    }
+    out.push(l);
+  }
+  return out;
+}
+
 function normalizeReply(src) {
   var t = String(src == null ? '' : src).replace(/\r\n?/g, '\n');
   if (t.indexOf('\n') === -1 && /\\n/.test(t)) t = t.replace(/\\n/g, '\n').replace(/\\t/g, '  ');
@@ -191,7 +221,7 @@ function normalizeReply(src) {
   t = t.replace(/~~~/g, '```');
   t = t.replace(/([^\n])(```)/g, '$1\n$2');
   t = t.replace(/^([ \t]*```)([\w+#-]+)[ \t]+(\S.*)$/gm, '$1$2\n$3');
-  return fenceLooseCode(t.split('\n')).join('\n');
+  return fenceLooseCode(repairFences(t.split('\n'))).join('\n');
 }
 
 function toSpeech(t) {
