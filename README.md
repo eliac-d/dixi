@@ -11,6 +11,8 @@ chmod +x install.sh
 sudo bash install.sh
 ```
 
+[h](https://cdn.dix.lat/me/e1wa_20261129-r2x1-1gyx-2158.jpg)
+
 Abre tu navegador en `http://tu-ip:8080` y crea tu clave maestra.
 
 ## Instalación manual
