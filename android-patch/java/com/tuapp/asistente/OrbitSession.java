@@ -42,14 +42,6 @@ public class OrbitSession extends VoiceInteractionSession {
     private FrameLayout rootLayout;
     private boolean pageReady = false;
     private long lastRms = 0;
-    
-    private final Handler closeHandler = new Handler(Looper.getMainLooper());
-    private final Runnable closeRunnable = new Runnable() {
-        @Override
-        public void run() {
-            finish();
-        }
-    };
 
     public OrbitSession(Context context) {
         super(context);
@@ -62,11 +54,6 @@ public class OrbitSession extends VoiceInteractionSession {
                 if (webView != null) webView.evaluateJavascript(script, null);
             }
         });
-    }
-
-    private void resetCloseTimer() {
-        closeHandler.removeCallbacks(closeRunnable);
-        closeHandler.postDelayed(closeRunnable, 20000);
     }
 
     @Override
@@ -149,7 +136,6 @@ public class OrbitSession extends VoiceInteractionSession {
     @Override
     public void onShow(Bundle args, int showFlags) {
         super.onShow(args, showFlags);
-        resetCloseTimer();
         if (pageReady) {
             js("window.onSessionShow && window.onSessionShow()");
         }
@@ -159,13 +145,11 @@ public class OrbitSession extends VoiceInteractionSession {
     public void onHide() {
         super.onHide();
         stopEverything();
-        closeHandler.removeCallbacks(closeRunnable);
     }
 
     @Override
     public void onDestroy() {
         stopEverything();
-        closeHandler.removeCallbacks(closeRunnable);
         if (speechRecognizer != null) {
             try { speechRecognizer.destroy(); } catch (Throwable ignored) {}
             speechRecognizer = null;
@@ -191,7 +175,6 @@ public class OrbitSession extends VoiceInteractionSession {
     }
 
     private void startListeningInternal() {
-        resetCloseTimer();
         if (speechRecognizer == null) {
             js("window.onMicError && window.onMicError(12)");
             return;
@@ -237,7 +220,6 @@ public class OrbitSession extends VoiceInteractionSession {
             }
             @Override
             public void onResults(Bundle results) {
-                resetCloseTimer();
                 ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (matches != null && !matches.isEmpty()) {
                     js("window.onSpeechResult && window.onSpeechResult(" + JSONObject.quote(matches.get(0)) + ")");
@@ -263,10 +245,7 @@ public class OrbitSession extends VoiceInteractionSession {
     private class WebAppInterface {
         @JavascriptInterface
         public void resetTimer() {
-            main.post(new Runnable() {
-                @Override
-                public void run() { resetCloseTimer(); }
-            });
+            // Ignorado intencionalmente para evitar cierres automáticos
         }
 
         @JavascriptInterface
@@ -294,7 +273,6 @@ public class OrbitSession extends VoiceInteractionSession {
             main.post(new Runnable() {
                 @Override
                 public void run() {
-                    resetCloseTimer();
                     if (tts != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "orbit");
                 }
             });
