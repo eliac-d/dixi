@@ -34,6 +34,7 @@ var isEditable = function(t) {
   if (t && t.nodeType === 3) t = t.parentNode;
   return !!(t && t.closest && t.closest('textarea, input'));
 };
+
 document.addEventListener('contextmenu', function(e) { if (!isEditable(e.target)) e.preventDefault(); });
 document.addEventListener('selectstart', function(e) { if (!isEditable(e.target)) e.preventDefault(); });
 document.addEventListener('dragstart', function(e) { e.preventDefault(); });
@@ -172,21 +173,30 @@ async function toggleDictation() {
   }
 
   try {
+    if (typeof unlockAudio === 'function') unlockAudio();
+    
+    isDictating = true;
+    if(micBtn) micBtn.classList.add('on');
+    if(typeof setState === 'function') setState('listening');
+    
+    textInput.value = '';
+    if(sendBtn) sendBtn.disabled = true;
+
     var permission = await SpeechRecognition.requestPermissions();
     if (permission.speechRecognition !== 'granted') {
       showError('Permiso denegado');
+      isDictating = false;
+      if(micBtn) micBtn.classList.remove('on');
+      if(typeof setState === 'function') setState('idle');
       return;
     }
-
-    isDictating = true;
-    if(micBtn) micBtn.classList.add('on');
-    textInput.value = '';
-    if(sendBtn) sendBtn.disabled = true;
 
     SpeechRecognition.removeAllListeners();
     SpeechRecognition.addListener('partialResults', function(data) {
       if (data.matches && data.matches.length > 0) {
         textInput.value = data.matches[0];
+        textInput.style.height = 'auto';
+        textInput.style.height = (textInput.scrollHeight) + 'px';
         if(sendBtn) sendBtn.disabled = false;
       }
     });
@@ -195,6 +205,7 @@ async function toggleDictation() {
       if (data.status === 'stopped') {
         isDictating = false;
         if(micBtn) micBtn.classList.remove('on');
+        if(typeof setState === 'function') setState('idle');
       }
     });
 
@@ -202,6 +213,8 @@ async function toggleDictation() {
   } catch (e) {
     isDictating = false;
     if(micBtn) micBtn.classList.remove('on');
+    if(typeof setState === 'function') setState('idle');
+    showError('Error al iniciar micrófono');
   }
 }
 
@@ -308,6 +321,7 @@ function scrollDown() { if(messagesEl) messagesEl.scrollTop = messagesEl.scrollH
 function showDots(body) { body.innerHTML = '<span class="dots"><span></span><span></span><span></span></span>'; }
 
 var esc = function(s) { return s.replace(/[&<>"]/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+
 function inl(s) {
   return s.split(/(`[^`\n]+`)/).map(function(p, k) {
     if (k % 2) return '<code>' + esc(p.slice(1, -1)) + '</code>';
@@ -409,7 +423,7 @@ function voiceName(v) { if (v === 'system') return 'Predeterminada'; if (v.start
 
 function buildMenu() {
   if(!menu) return;
-  var h = '<h4>Voces Dix</h4>';
+  var h = '<h4>TTS - Dix</h4>';
   for (var i = 1; i <= 10; i++) h += optHtml(String(i), 'Voz ' + i, '');
   h += '<h4>Del dispositivo</h4>' + optHtml('system', 'Predeterminada', '');
   menu.innerHTML = h;
@@ -432,7 +446,7 @@ async function previewVoice(voice, btn) {
   if(typeof unlockAudio === 'function') unlockAudio(); if(typeof stopAll === 'function') stopAll();
   setState('idle'); window.previewing = true; btn.classList.add('loading');
   try {
-    var sample = 'Hola, esta es mi voz.';
+    var sample = 'Hola, ¿qué tal va tu día? Esta es una de mis voces.';
     if (isSys(voice)) { if (TextToSpeech) await TextToSpeech.speak({ text: sample, lang: 'es-ES', rate: 1.0, pitch: 1.0, volume: 1.0 }); }
     else {
       var buffer = await fetchTTS(sample, voice);
