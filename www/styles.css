@@ -2,24 +2,24 @@
 body.chat{--s:70px}
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{height:100%;overflow:hidden;background:var(--bg)}
-body{font-family:'Figtree',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:var(--text);display:flex;flex-direction:column;-webkit-tap-highlight-color:transparent}
+body{font-family:'Figtree',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:var(--text);-webkit-tap-highlight-color:transparent}
 
-.app{display:flex;flex-direction:column;flex:1;min-height:0;width:100%;max-width:760px;margin:0 auto;position:relative;height:100%;}
-
-.top-bar { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; padding: calc(10px + env(safe-area-inset-top, 0px)) 20px 10px 20px; z-index: 100; }
+.top-bar { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; padding: calc(10px + env(safe-area-inset-top, 0px)) 20px 10px 20px; z-index: 100; }
 .icon-btn { background: transparent; border: none; color: #fff; cursor: pointer; padding: 8px; }
 .icon-btn svg { width: 24px; height: 24px; }
 
-.stage{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;text-align:center;transition:all .4s ease; z-index: 10; padding-top: calc(50px + env(safe-area-inset-top, 0px));}
-body.chat .stage{flex: 0 0 auto; padding: calc(40px + env(safe-area-inset-top, 0px)) 20px 0; margin-bottom: 10px; height: 130px;}
+/* EL PERSONAJE SE QUEDA FIJO ARRIBA */
+.stage{position: fixed; top: 0; left: 0; right: 0; height: 50vh; display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index: 10; padding-top: calc(50px + env(safe-area-inset-top, 0px)); transition: height .4s ease, opacity .3s ease;}
+body.chat .stage{height: 140px; padding-top: calc(40px + env(safe-area-inset-top, 0px));}
 body.chat .hello, body.chat .sub, body.chat .status { display: none; }
 
 .hello{font-size:1.65rem;font-weight:600;letter-spacing:-.02em;margin-top:22px}
 .sub{color:var(--muted);font-size:.95rem;margin-top:6px}
 .status{color:var(--muted);font-size:.8rem;margin-top:8px;height:1.1em}
 
-.messages{flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:22px;scroll-behavior:smooth;opacity: 0; transition: opacity 0.4s ease;}
-body.chat .messages{opacity: 1; padding-top: 10px; padding-bottom: 10px;}
+/* LOS MENSAJES HACEN SCROLL POR DEBAJO */
+.messages{position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow-y:auto;padding:220px 20px 100px;display:flex;flex-direction:column;gap:22px;opacity: 0; transition: opacity 0.4s ease; pointer-events: none;}
+body.chat .messages{opacity: 1; pointer-events: auto;}
 .messages::-webkit-scrollbar{width:6px}
 .messages::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
 .msg{display:flex;width:100%;animation:rise .3s ease-out}
@@ -50,7 +50,8 @@ body.chat .messages{opacity: 1; padding-top: 10px; padding-bottom: 10px;}
 .dots span:nth-child(3){animation-delay:.3s}
 @keyframes dot{0%,60%,100%{opacity:.3;transform:translateY(0)}30%{opacity:1;transform:translateY(-4px)}}
 
-.dock{flex-shrink:0;padding:8px 16px calc(10px + env(safe-area-inset-bottom, 0px));position:relative;z-index:20;background:var(--bg)}
+/* EL DOCK SE QUEDA FIJO ABAJO Y SOLO ÉL SUBE CON EL TECLADO */
+.dock{position: fixed; bottom: 0; left: 0; right: 0; padding:8px 16px calc(10px + env(safe-area-inset-bottom, 0px));z-index: 20;background: linear-gradient(to top, var(--bg) 80%, transparent);}
 .composer{display:flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:28px;padding:6px 6px 6px 8px;transition:border-color .2s,box-shadow .2s}
 .composer:focus-within{border-color:#3b3b44;box-shadow:0 0 0 4px rgba(255,255,255,.04)}
 .composer input{flex:1;min-width:0;background:transparent;border:none;outline:none;color:var(--text);font:inherit;font-size:1rem;padding:10px 6px}
@@ -88,32 +89,25 @@ body.chat .messages{opacity: 1; padding-top: 10px; padding-bottom: 10px;}
 .history-item:hover { background: var(--surface-2); }
 .close-history { background: transparent; border: none; color: #fff; font-size: 1.5rem; float: right; cursor: pointer; }
 
-/* NUEVO PERSONAJE LIMPIO (Orbe Blanco) */
+/* EL PERSONAJE BLANCO */
 .char{--tint:255,255,255;position:relative;width:var(--s);height:calc(var(--s)*1.1);cursor:pointer;transition:all .5s ease;transform-origin:50% 100%;flex-shrink:0;display:flex;justify-content:center;align-items:center; margin-bottom: 10px;}
-
 .halo{position:absolute;left:-30%;top:-30%;width:160%;height:160%;border-radius:50%;background:radial-gradient(circle,rgba(var(--tint),.15) 0%,transparent 60%);opacity:.35;pointer-events:none;transition:opacity .3s}
 body[data-state="thinking"] .halo{animation:haloBreath 2.2s ease-in-out infinite}
 body[data-state="speaking"] .halo{opacity:calc(.35 + var(--level) * .65);transform:scale(calc(1 + var(--level) * .25))}
 body[data-state="listening"] .halo{opacity:.65}
 @keyframes haloBreath{0%,100%{transform:scale(1);opacity:.3}50%{transform:scale(1.15);opacity:.7}}
-
 .seat{position:absolute;left:6%;right:6%;bottom:0;height:13%;border-radius:50%;background:radial-gradient(ellipse at 50% 40%,rgba(0,0,0,.8),rgba(0,0,0,0) 72%);pointer-events:none}
-
 .lean{position:absolute;left:0;top:0;width:100%;height:var(--s);transform-origin:50% 100%;transform:translate(calc(var(--bx,0)*1%),var(--sink,0%)) rotate(calc(var(--bx,0)*.8deg + var(--tilt,0deg))) scale(calc(1 + var(--level)*.04),calc(1 + var(--level)*.06));transition:transform .4s cubic-bezier(.3,.8,.3,1)}
 body[data-state="speaking"] .lean{transition:transform .08s linear}
-
 .breath{width:100%;height:100%;transform-origin:50% 100%;animation:breathe 4.5s ease-in-out infinite}
 @keyframes breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.018,.982)}}
-
 .orb{position:absolute;left:0;right:0;top:0;bottom:0;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 35% 30%, #ffffff 0%, #e0e0e0 40%, #a0a0a0 100%);box-shadow:inset -8px -14px 28px rgba(0,0,0,.15),inset 6px 8px 22px rgba(255,255,255,.8),0 14px 34px rgba(0,0,0,.5)}
-
 .eyes{position:absolute;inset:0;transform:translate(calc(var(--lx,0)*1%),calc(var(--ly,0)*1%));transition:transform .45s cubic-bezier(.3,.8,.3,1)}
 .eye{position:absolute;top:46%;width:12px;height:28px;margin:-14px 0 0 -6px;animation:blink 5.5s infinite;transition:scale .3s,translate .3s}
 .eye.l{left:38%}
 .eye.r{left:62%;animation-delay:.04s}
 @keyframes blink{0%,90%,100%{transform:scaleY(1)}93%,96%{transform:scaleY(.08)}}
 .eye i{position:absolute;left:0;right:0;top:0;height:100%;border-radius:10px;background:#000;transition:clip-path .3s,height .3s,top .3s,border-radius .3s,transform .3s}
-
 .char[data-mood="angry"] .eye.l i{clip-path:polygon(0 0,100% 42%,100% 100%,0 100%)}
 .char[data-mood="angry"] .eye.r i{clip-path:polygon(0 42%,100% 0,100% 100%,0 100%)}
 .char[data-mood="sad"] .eye.l i{clip-path:polygon(0 42%,100% 0,100% 100%,0 100%)}
@@ -121,14 +115,12 @@ body[data-state="speaking"] .lean{transition:transform .08s linear}
 .char[data-mood="sad"] .eye{scale:.92}
 .char[data-mood="surprised"] .eye{scale:1.22}
 .char[data-mood="sleepy"] .eye i{height:14%;top:43%}
-
 body[data-state="thinking"] .eye{animation:none}
 body[data-state="thinking"] .eye i{height:70%;top:15%}
 body[data-state="thinking"] .eyes{animation:think 2.2s ease-in-out infinite}
 @keyframes think{0%,100%{transform:translate(0,0)}25%{transform:translate(-7%,-7%)}50%{transform:translate(0,-3%)}75%{transform:translate(7%,-7%)}}
 body[data-state="listening"] .eye{scale:1.12;animation:blink 5.5s infinite,wide 1.6s ease-in-out infinite}
 @keyframes wide{0%,100%{translate:0 0}50%{translate:0 -4%}}
-
 .bubble{position:absolute;left:85%;top:0;scale:.3;opacity:0;pointer-events:none;background:#fff;color:#000;border-radius:14px;padding:6px 12px;font-size:12px;font-weight:600;letter-spacing:3px;white-space:nowrap;transform-origin:0 100%;transition:opacity .25s,scale .35s cubic-bezier(.34,1.56,.64,1);box-shadow:0 10px 30px rgba(0,0,0,.6);z-index:10}
 body[data-state="thinking"] .bubble{opacity:1;scale:1}
 .bubble::before,.bubble::after{content:'';position:absolute;background:#fff;border-radius:50%}
