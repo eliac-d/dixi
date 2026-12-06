@@ -67,13 +67,17 @@ function life() {
       look(0, 6);
     } else if (!asleep && mood === 'neutral' && Date.now() - ptrT > 3500) {
       var r = Math.random();
-      if (r < 0.45) look(rand(-9, 9), rand(-5, 6));
-      else if (r < 0.58) { setMood('sarcastic', 1900); look(rand(5, 8) * (Math.random() < 0.5 ? -1 : 1), -1); }
-      else if (r < 0.68) { setMood('happy', 1500); bump('hop'); }
-      else if (r < 0.76) bump('wiggle');
-      else if (r < 0.84) { setMood('curious', 1700); look(rand(-6, 6), -4); }
-      else if (r < 0.9) setMood('sleepy', 1100);
-      else if (r < 0.95) setMood('surprised', 900);
+      if (r < 0.36) look(rand(-9, 9), rand(-5, 6));
+      else if (r < 0.46) { setMood('sarcastic', 1900); look(rand(5, 8) * (Math.random() < 0.5 ? -1 : 1), -1); }
+      else if (r < 0.54) { setMood('happy', 1500); bump('hop'); }
+      else if (r < 0.60) bump('wiggle');
+      else if (r < 0.66) bump('nod');
+      else if (r < 0.73) { setMood('curious', 1700); look(rand(-6, 6), -4); }
+      else if (r < 0.78) setMood('sleepy', 1100);
+      else if (r < 0.83) setMood('surprised', 900);
+      else if (r < 0.88) { setMood('love', 1800); }
+      else if (r < 0.93) { setMood('wink', 1100); bump('nod'); }
+      else if (r < 0.96) { setMood('laugh', 1400); bump('hop'); }
       else look(0, 0);
     }
   } else if (window.state === 'speaking') {
