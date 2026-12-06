@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content">
 <title>Orbit</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -32,22 +32,16 @@
       <div class="lean" id="lean">
         <div class="breath">
           <div class="orb">
-            <svg class="orb-svg" viewBox="0 0 936 866" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+            <svg class="orb-svg" viewBox="0 0 640 520" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
               <defs>
-                <linearGradient id="ringBack" x1="0" y1="0" x2="1" y2="1">
+                <radialGradient id="headFill" cx="38%" cy="28%" r="85%">
                   <stop offset="0" stop-color="#ffffff"/>
-                  <stop offset="1" stop-color="#d9d9d9"/>
-                </linearGradient>
-                <linearGradient id="ringFront" x1="0" y1="0" x2="1" y2="0.6">
-                  <stop offset="0" stop-color="#ffffff"/>
-                  <stop offset="1" stop-color="#e2e2e2"/>
-                </linearGradient>
+                  <stop offset="1" stop-color="#ebebeb"/>
+                </radialGradient>
               </defs>
-              <path d="M420,172 C500,118 650,98 742,125 C822,150 852,245 822,342 C806,402 782,442 756,470 C772,380 742,262 640,205 C570,168 490,160 420,172 Z" fill="url(#ringBack)"/>
-              <path d="M165,440 C70,520 55,650 150,705 C250,765 450,760 580,695 C680,645 745,580 768,498 C700,540 620,590 460,600 L300,560 Z" fill="url(#ringFront)"/>
-              <ellipse cx="462" cy="405" rx="285" ry="230" transform="rotate(-8 462 405)" fill="#fafafa" stroke="#000" stroke-width="44" paint-order="stroke"/>
+              <ellipse cx="320" cy="250" rx="285" ry="230" transform="rotate(-8 320 250)" fill="url(#headFill)"/>
             </svg>
-            <div class="orb-inner">
+            <div class="orb-inner" id="eyes">
               <div class="eye l"></div>
               <div class="eye r"></div>
             </div>
@@ -80,6 +74,33 @@
     </div>
   </div>
 </div>
+<script>
+(function(){
+  var vv = window.visualViewport;
+  var root = document.documentElement;
+  var raf = 0;
+  function apply(){
+    raf = 0;
+    var h = window.innerHeight;
+    var vh = vv ? vv.height : h;
+    var vt = vv ? vv.offsetTop : 0;
+    var kb = Math.max(0, Math.round(h - vh - vt));
+    root.style.setProperty('--kb', kb + 'px');
+    root.style.setProperty('--vt', Math.max(0, Math.round(vt)) + 'px');
+    if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
+  }
+  function sched(){ if (!raf) raf = requestAnimationFrame(apply); }
+  if (vv) {
+    vv.addEventListener('resize', sched);
+    vv.addEventListener('scroll', sched);
+  }
+  window.addEventListener('scroll', sched);
+  window.addEventListener('resize', sched);
+  document.addEventListener('focusin', function(){ sched(); setTimeout(sched, 120); setTimeout(sched, 350); });
+  document.addEventListener('focusout', function(){ setTimeout(sched, 100); setTimeout(sched, 350); });
+  apply();
+})();
+</script>
 <script src="expressions.js"></script>
 <script src="api.js"></script>
 <script src="character.js"></script>
