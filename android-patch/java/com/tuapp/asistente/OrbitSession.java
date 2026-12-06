@@ -3,17 +3,21 @@ package com.tuapp.asistente;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.PixelFormat;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.service.voice.VoiceInteractionSession;
+import android.view.Gravity;
 import android.view.View;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebSettings;
+import android.widget.FrameLayout;
 import java.util.ArrayList;
 import java.util.Locale;
 
@@ -21,6 +25,7 @@ public class OrbitSession extends VoiceInteractionSession {
     private WebView webView;
     private SpeechRecognizer speechRecognizer;
     private TextToSpeech tts;
+    private FrameLayout rootLayout;
 
     public OrbitSession(Context context) {
         super(context);
@@ -28,6 +33,15 @@ public class OrbitSession extends VoiceInteractionSession {
 
     @Override
     public View onCreateContentView() {
+        rootLayout = new FrameLayout(getContext());
+        rootLayout.setBackgroundColor(Color.TRANSPARENT);
+        
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT
+        );
+        params.gravity = Gravity.BOTTOM;
+
         webView = new WebView(getContext());
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -38,16 +52,29 @@ public class OrbitSession extends VoiceInteractionSession {
         webView.addJavascriptInterface(new WebAppInterface(), "AndroidBridge");
         webView.loadUrl("file:///android_asset/public/bubbleWebView.html");
 
+        rootLayout.addView(webView, params);
+
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
         setupSpeechRecognizer();
 
         tts = new TextToSpeech(getContext(), status -> {
-            if (status == TextToSpeech.SUCCESS) {
-                tts.setLanguage(new Locale("es", "ES"));
-            }
+            if (status == TextToSpeech.SUCCESS) tts.setLanguage(new Locale("es", "ES"));
         });
 
-        return webView;
+        return rootLayout;
+    }
+
+    @Override
+    public void onShow(Bundle args, int showFlags) {
+        super.onShow(args, showFlags);
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.width = WindowManager.LayoutParams.MATCH_PARENT;
+        lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
+        lp.gravity = Gravity.BOTTOM;
+        lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
+        lp.flags = WindowManager.LayoutParams.FLAG_DIM_BEHIND;
+        lp.dimAmount = 0.5f;
+        getWindow().setAttributes(lp);
     }
 
     private void setupSpeechRecognizer() {
@@ -79,7 +106,6 @@ public class OrbitSession extends VoiceInteractionSession {
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES");
             speechRecognizer.startListening(intent);
         }
-
         @JavascriptInterface
         public void speak(String text) {
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, null);
