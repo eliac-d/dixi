@@ -3,7 +3,6 @@ package com.tuapp.asistente;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.PixelFormat;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
@@ -12,7 +11,6 @@ import android.speech.tts.TextToSpeech;
 import android.service.voice.VoiceInteractionSession;
 import android.view.Gravity;
 import android.view.View;
-import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -35,6 +33,7 @@ public class OrbitSession extends VoiceInteractionSession {
     public View onCreateContentView() {
         rootLayout = new FrameLayout(getContext());
         rootLayout.setBackgroundColor(Color.TRANSPARENT);
+        rootLayout.setFitsSystemWindows(true);
         
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
@@ -67,14 +66,6 @@ public class OrbitSession extends VoiceInteractionSession {
     @Override
     public void onShow(Bundle args, int showFlags) {
         super.onShow(args, showFlags);
-        WindowManager.LayoutParams lp = getWindow().getAttributes();
-        lp.width = WindowManager.LayoutParams.MATCH_PARENT;
-        lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
-        lp.gravity = Gravity.BOTTOM;
-        lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
-        lp.flags = WindowManager.LayoutParams.FLAG_DIM_BEHIND;
-        lp.dimAmount = 0.5f;
-        getWindow().setAttributes(lp);
     }
 
     private void setupSpeechRecognizer() {
