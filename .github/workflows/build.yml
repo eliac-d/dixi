@@ -34,12 +34,8 @@ jobs:
       - name: Add Android Platform
         run: npx cap add android
 
-      - name: Patch Kotlin and Compose Dependencies
-        run: |
-          sed -i 's/id '\''com.android.application'\''/id '\''com.android.application'\''\n    id '\''org.jetbrains.kotlin.android'\''/' android/app/build.gradle
-          sed -i 's/implementation project('\'':capacitor-android'\'')/implementation project('\'':capacitor-android'\'')\n    implementation platform('\''androidx.compose:compose-bom:2024.02.00'\'')\n    implementation '\''androidx.compose.ui:ui'\''\n    implementation '\''androidx.compose.ui:ui-graphics'\''\n    implementation '\''androidx.compose.foundation:foundation'\''\n    implementation '\''androidx.compose.material3:material3'\''/' android/app/build.gradle
-          sed -i 's/android {/android {\n    buildFeatures { compose true }\n    composeOptions { kotlinCompilerExtensionVersion '\''1.5.10'\'' }/' android/app/build.gradle
-          sed -i 's/classpath '\''com.android.tools.build:gradle'\''/classpath '\''com.android.tools.build:gradle'\''\n        classpath '\''org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.22'\''/' android/build.gradle
+      - name: Generate Icons and Splash
+        run: npx capacitor-assets generate --android
 
       - name: Sync Capacitor
         run: npx cap sync android
@@ -53,8 +49,11 @@ jobs:
           cp android-patch/java/com/tuapp/asistente/AssistantVoiceInteractionService.java android/app/src/main/java/com/tuapp/asistente/
           cp android-patch/java/com/tuapp/asistente/SessionService.java android/app/src/main/java/com/tuapp/asistente/
           cp android-patch/java/com/tuapp/asistente/AssistantRecognitionService.java android/app/src/main/java/com/tuapp/asistente/
-          cp android-patch/java/com/tuapp/asistente/OrbitSession.kt android/app/src/main/java/com/tuapp/asistente/
-          cp android-patch/java/com/tuapp/asistente/OrbView.kt android/app/src/main/java/com/tuapp/asistente/
+          cp android-patch/java/com/tuapp/asistente/OrbitSession.java android/app/src/main/java/com/tuapp/asistente/
+          cp android-patch/java/com/tuapp/asistente/OrbView.java android/app/src/main/java/com/tuapp/asistente/
+          cp android-patch/java/com/tuapp/asistente/MainActivity.java android/app/src/main/java/com/tuapp/asistente/
+          rm -f android/app/src/main/java/com/tuapp/asistente/MainActivity.kt
+          rm -rf android/app/src/main/assets/public
 
       - name: Patch Gradle Signing
         run: |
