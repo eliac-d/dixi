@@ -2,6 +2,7 @@ package com.tuapp.asistente;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
@@ -38,7 +39,7 @@ public class OrbitSession extends VoiceInteractionSession {
         
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT // Usar MATCH_PARENT asegura que el WebView ocupe el espacio y se vea
+            FrameLayout.LayoutParams.MATCH_PARENT
         );
         params.gravity = Gravity.BOTTOM;
 
@@ -50,9 +51,18 @@ public class OrbitSession extends VoiceInteractionSession {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(true);
         
-        webView.setBackgroundColor(Color.TRANSPARENT); // Transparente para que se vea el fondo del celular
-        webView.setWebViewClient(new WebViewClient());
+        webView.setBackgroundColor(Color.TRANSPARENT);
+        
+        // Auto-escuchar al cargar la página
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                view.evaluateJavascript("startListening()", null);
+            }
+        });
         
         webView.addJavascriptInterface(new WebAppInterface(), "AndroidBridge");
         webView.loadUrl("file:///android_asset/public/bubbleWebView.html");
@@ -101,6 +111,19 @@ public class OrbitSession extends VoiceInteractionSession {
         @JavascriptInterface
         public void speak(String text) {
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, null);
+        }
+        
+        // Sincronización de Historial
+        @JavascriptInterface
+        public void saveChat(String json) {
+            SharedPreferences prefs = getContext().getSharedPreferences("orbit_history", Context.MODE_PRIVATE);
+            prefs.edit().putString("history", json).apply();
+        }
+
+        @JavascriptInterface
+        public String loadChat() {
+            SharedPreferences prefs = getContext().getSharedPreferences("orbit_history", Context.MODE_PRIVATE);
+            return prefs.getString("history", "[]");
         }
     }
 }
