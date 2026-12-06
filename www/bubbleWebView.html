@@ -2,48 +2,41 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <style>
-  html, body { background: transparent !important; margin: 0; padding: 0; overflow: hidden; width: 100%; height: 100%; display: flex; flex-direction: column; -webkit-tap-highlight-color: transparent; }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: transparent !important; width: 100%; height: 100%; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
   
-  :root { --s: 80px; --level: 0; }
-
-  /* El contenedor del personaje se queda fijo arriba */
-  .char-container { flex: 0 0 auto; display: flex; justify-content: center; align-items: center; padding: 15px 0 5px 0; z-index: 10; }
+  .scrim { position: absolute; inset: 0; background: rgba(0,0,0,0.4); display: flex; flex-direction: column; justify-content: flex-end; transition: opacity 0.2s; }
   
-  /* El chat se expande y hace scroll */
-  .chat-display { flex: 1; overflow-y: auto; padding: 10px 15px; display: flex; flex-direction: column; gap: 10px; mask-image: linear-gradient(to bottom, transparent, black 10%, black 90%, transparent); -webkit-mask-image: linear-gradient(to bottom, transparent, black 10%, black 90%, transparent); }
-  .chat-display::-webkit-scrollbar { width: 4px; }
-  .chat-display::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 2px; }
+  .sheet { background: #09090b; border-radius: 24px 24px 0 0; display: flex; flex-direction: column; width: 100%; transition: height 0.3s ease; box-shadow: 0 -5px 30px rgba(0,0,0,0.5); }
   
-  .msg { display: flex; width: 100%; animation: rise 0.3s ease-out; }
-  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-  .msg.user { justify-content: flex-end; }
-  .msg.user .body { background: #1c1c21; border: 1px solid #26262c; color: #ececf1; padding: 8px 14px; border-radius: 18px 18px 4px 18px; max-width: 85%; font-size: 14px; font-family: system-ui; }
-  .msg.ai { justify-content: flex-start; }
-  .msg.ai .body { max-width: 100%; color: #ececf1; padding: 4px 0; font-size: 14px; font-family: system-ui; line-height: 1.4; }
-  .msg.ai .body p { margin: 0 0 0.5em; }
-  .msg.ai .body p:last-child { margin-bottom: 0; }
-
-  /* Cápsula de escribir fija abajo */
-  .composer-wrapper { flex: 0 0 auto; padding: 0 15px calc(15px + env(safe-area-inset-bottom, 0px)) 15px; background: transparent; }
-  .composer { display: flex; align-items: center; gap: 6px; background: #141417; border: 1px solid #26262c; border-radius: 24px; padding: 6px 6px 6px 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.8); }
-  .composer textarea { flex: 1; background: transparent; border: none; outline: none; color: #fff; font-family: system-ui; font-size: 15px; resize: none; max-height: 80px; padding: 8px 0; }
+  .header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; }
+  .close-btn { background: #1c1c21; border: none; color: #888; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 16px; }
+  
+  .char-container { display: flex; justify-content: center; align-items: center; padding: 10px 0; flex-shrink: 0; }
+  
+  .ai-response { margin: 0 16px 15px; padding: 12px 16px; background: #141417; border: 1px solid #26262c; border-radius: 16px; color: #ececf1; font-size: 15px; line-height: 1.4; display: none; max-height: 30vh; overflow-y: auto; }
+  .ai-response p { margin: 0 0 0.5em; }
+  .ai-response p:last-child { margin-bottom: 0; }
+  
+  .composer-wrapper { padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px)) 16px; flex-shrink: 0; }
+  .composer { display: flex; align-items: center; gap: 8px; background: #141417; border: 1px solid #26262c; border-radius: 28px; padding: 6px 6px 6px 16px; }
+  .composer textarea { flex: 1; background: transparent; border: none; outline: none; color: #fff; font-family: inherit; font-size: 16px; resize: none; max-height: 80px; padding: 8px 0; }
   .composer textarea::placeholder { color: #666; }
-  .btn { width: 36px; height: 36px; border-radius: 50%; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: 0.2s; }
+  .btn { width: 40px; height: 40px; border-radius: 50%; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: 0.2s; }
   .btn.mic { background: transparent; color: #888; }
-  .btn.mic.on { background: #fff; color: #000; }
+  .btn.mic.on { background: #fff; color: #000; animation: pulse 1.4s infinite; }
+  @keyframes pulse { 0%,100%{box-shadow:0 0 0 0 rgba(255,255,255,.4)}50%{box-shadow:0 0 0 8px rgba(255,255,255,0)} }
   .btn.send { background: #fff; color: #000; }
-  .btn.send:disabled { background: #222; color: #555; }
-  .btn svg { width: 18px; height: 18px; }
+  .btn.send:disabled { background: #222; color: #555; cursor: default; }
+  .btn svg { width: 20px; height: 20px; }
 
-  /* EL PERSONAJE EXACTO DE LA APP */
+  :root { --s: 80px; --level: 0; }
   .char { position: relative; width: var(--s); height: calc(var(--s)*1.1); cursor: pointer; transition: transform 0.3s; }
   .lean { position: absolute; left: 0; top: 0; width: 100%; height: var(--s); transform-origin: 50% 100%; transform: translate(calc(var(--bx,0)*1%), 0) rotate(calc(var(--bx,0)*.8deg)); transition: transform .4s cubic-bezier(.3,.8,.3,1); }
   .breath { width: 100%; height: 100%; transform-origin: 50% 100%; animation: breathe 4.5s ease-in-out infinite; }
   @keyframes breathe { 0%,100%{transform:scale(1,1)} 50%{transform:scale(1.018,.982)} }
-  
   .orb { position: absolute; left: 0; top: calc(var(--s)*.094); width: 100%; height: calc(var(--s)*.8125); background: transparent; filter: drop-shadow(0 0 10px rgba(255,255,255,.22)); transition: filter .5s ease; animation: float 6s ease-in-out infinite; }
   @keyframes float { 0%,100%{translate:0 0} 50%{translate:0 -3%} }
   .orb-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; display: block; }
@@ -58,37 +51,49 @@
 </style>
 </head>
 <body>
-  <div class="char-container">
-    <div class="char" id="char">
-      <div class="lean" id="lean">
-        <div class="breath">
-          <div class="orb">
-            <svg class="orb-svg" viewBox="0 0 640 520" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
-              <defs>
-                <radialGradient id="headFill" cx="38%" cy="28%" r="85%">
-                  <stop offset="0" stop-color="#ffffff"/>
-                  <stop offset="1" stop-color="#ebebeb"/>
-                </radialGradient>
-              </defs>
-              <ellipse cx="320" cy="250" rx="285" ry="235" fill="url(#headFill)"/>
-            </svg>
-            <div class="orb-inner" id="eyes">
-              <div class="eye l"></div>
-              <div class="eye r"></div>
+  <div class="scrim" id="scrim" onclick="closeSession(event)">
+    <div class="sheet" id="sheet" onclick="event.stopPropagation()">
+      
+      <div class="header">
+        <div style="width:32px;"></div>
+        <div style="font-size:13px; font-weight:600; color:#888;">Orbit</div>
+        <button class="close-btn" id="closeBtn" onclick="closeSession()">✕</button>
+      </div>
+
+      <div class="char-container">
+        <div class="char" id="char">
+          <div class="lean" id="lean">
+            <div class="breath">
+              <div class="orb">
+                <svg class="orb-svg" viewBox="0 0 640 520" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <radialGradient id="headFill" cx="38%" cy="28%" r="85%">
+                      <stop offset="0" stop-color="#ffffff"/>
+                      <stop offset="1" stop-color="#ebebeb"/>
+                    </radialGradient>
+                  </defs>
+                  <ellipse cx="320" cy="250" rx="285" ry="235" fill="url(#headFill)"/>
+                </svg>
+                <div class="orb-inner" id="eyes">
+                  <div class="eye l"></div>
+                  <div class="eye r"></div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
-  </div>
 
-  <div class="chat-display" id="chatDisplay"></div>
+      <div class="ai-response" id="aiResponse"></div>
 
-  <div class="composer-wrapper">
-    <div class="composer">
-      <button class="btn mic" id="micBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></button>
-      <textarea id="textInput" placeholder="Habla o escribe..." rows="1"></textarea>
-      <button class="btn send" id="sendBtn" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+      <div class="composer-wrapper">
+        <div class="composer">
+          <button class="btn mic" id="micBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></button>
+          <textarea id="textInput" placeholder="Habla o escribe..." rows="1"></textarea>
+          <button class="btn send" id="sendBtn" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+        </div>
+      </div>
+      
     </div>
   </div>
 
@@ -96,65 +101,15 @@
   <script>
     var isListening = false;
     var busy = false;
-    var chatHistory = [];
-    var char = document.getElementById('char');
-    var chatDisplay = document.getElementById('chatDisplay');
+    var aiResponseEl = document.getElementById('aiResponse');
     var textInput = document.getElementById('textInput');
     var micBtn = document.getElementById('micBtn');
     var sendBtn = document.getElementById('sendBtn');
 
-    function scrollToBottom() {
-      chatDisplay.scrollTop = chatDisplay.scrollHeight;
-    }
-
-    function renderMessages(messages) {
-      chatDisplay.innerHTML = '';
-      if (messages && messages.length > 0) {
-        messages.slice(-10).forEach(function(msg) {
-          appendMessageToUI(msg.role, msg.content);
-        });
-      }
-      scrollToBottom();
-    }
-
-    function appendMessageToUI(role, text) {
-      var m = document.createElement('div');
-      m.className = 'msg ' + role;
-      var b = document.createElement('div');
-      b.className = 'body';
-      if (role === 'ai' && typeof md === 'function') b.innerHTML = md(text);
-      else b.textContent = text;
-      m.appendChild(b);
-      chatDisplay.appendChild(m);
-      scrollToBottom();
-    }
-
-    function loadHistory() {
-      if (window.AndroidBridge && window.AndroidBridge.loadChat) {
-        try { chatHistory = JSON.parse(window.AndroidBridge.loadChat()) || []; } catch (e) { chatHistory = []; }
-      } else {
-        try { chatHistory = JSON.parse(localStorage.getItem('orbit_history')) || []; } catch(e) { chatHistory = []; }
-      }
-      
-      if (chatHistory.length > 0) {
-        var lastSession = chatHistory[chatHistory.length - 1];
-        renderMessages(lastSession.messages);
-      }
-    }
-
-    function saveExchange(text, reply) {
-      var session = chatHistory[chatHistory.length - 1];
-      if (!session || !session.messages || session.messages.length > 20) {
-        session = { title: text.substring(0, 30) + '...', messages: [] };
-        chatHistory.push(session);
-      }
-      session.messages.push({ role: 'user', content: text });
-      session.messages.push({ role: 'ai', content: reply });
-      
-      if (window.AndroidBridge && window.AndroidBridge.saveChat) {
-        window.AndroidBridge.saveChat(JSON.stringify(chatHistory));
-      } else {
-        localStorage.setItem('orbit_history', JSON.stringify(chatHistory));
+    function closeSession(e) {
+      if (e && e.target !== document.getElementById('scrim') && e.target !== document.getElementById('closeBtn')) return;
+      if (window.AndroidBridge && window.AndroidBridge.closeSession) {
+        window.AndroidBridge.closeSession();
       }
     }
 
@@ -178,9 +133,6 @@
     function startListening() {
       if (busy) return;
       if (window.AndroidBridge) window.AndroidBridge.startListening();
-      else if (Capacitor.Plugins && Capacitor.Plugins.SpeechRecognition) {
-        Capacitor.Plugins.SpeechRecognition.start({ language: 'es-ES', partialResults: true, popup: false });
-      }
     }
 
     window.onListening = function(status) {
@@ -211,21 +163,23 @@
       
       var id = ++runId;
       flag('thinking', true);
-      appendMessageToUI('user', text);
+      aiResponseEl.style.display = 'none';
+      aiResponseEl.innerHTML = '';
 
       try {
         var reply = await callAI(text);
         if (id !== runId) return;
         if (reply) {
-          saveExchange(text, reply);
           flag('thinking', false);
-          appendMessageToUI('ai', reply);
+          aiResponseEl.style.display = 'block';
+          aiResponseEl.innerHTML = typeof md === 'function' ? md(reply) : reply;
           
           await speak(reply, id, function() { if (id === runId) flag('speaking', true); }, null);
         }
       } catch (err) {
         console.error(err);
-        appendMessageToUI('ai', 'Error de conexión.');
+        aiResponseEl.style.display = 'block';
+        aiResponseEl.textContent = 'Error de conexión.';
       } finally {
         flag('thinking', false);
         flag('speaking', false);
@@ -234,9 +188,7 @@
       }
     }
 
-    // Iniciar escuchando automáticamente al abrir
-    loadHistory();
-    setTimeout(startListening, 300);
+    setTimeout(startListening, 500);
   </script>
 </body>
 </html>
