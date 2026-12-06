@@ -2,342 +2,75 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <style>
-  html, body { 
-    background: transparent !important; 
-    margin: 0; 
-    padding: 0; 
-    overflow: hidden; 
-    width: 100%; 
-    height: 100%; 
-    display: flex; 
-    justify-content: center; 
-    align-items: center; 
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  :root { --s: 120px; --level: 0; }
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-
-  .char { 
-    --tint: 255,255,255; 
-    position: relative; 
-    width: var(--s); 
-    height: calc(var(--s) * 1.1); 
-    cursor: pointer; 
-    transform-origin: 50% 100%; 
-    flex-shrink: 0; 
-  }
-  
-  .char[data-mood="angry"] { --tint: 255,84,72; animation: shake .16s 7; }
-  .char[data-mood="happy"] { --tint: 255,214,120; }
-  .char[data-mood="sad"] { --tint: 110,150,255; --sink: 3%; }
-  .char[data-mood="sarcastic"] { --tint: 190,140,255; --tilt: -5deg; }
-  .char[data-mood="surprised"] { --tint: 120,230,255; }
-  .char[data-mood="curious"] { --tint: 255,255,255; --tilt: 6deg; }
-  .char[data-mood="sleepy"] { --tint: 160,170,200; --sink: 2%; }
-  
-  @keyframes shake { 0%,100%{translate:0 0} 25%{translate:-2.5% 0} 75%{translate:2.5% 0} }
-  .char.hop { animation: hop .7s ease-out; }
-  @keyframes hop { 0%{transform:scale(1,1)} 18%{transform:scale(1.08,.9)} 48%{transform:translateY(-14%) scale(.95,1.06)} 78%{transform:scale(1.06,.93)} 100%{transform:scale(1,1)} }
-  .char.wiggle { animation: wiggle .8s ease-in-out; }
-  @keyframes wiggle { 0%,100%{rotate:0deg} 20%{rotate:-7deg} 45%{rotate:6deg} 70%{rotate:-4deg} }
-  
-  .halo { 
-    position: absolute; 
-    left: -30%; 
-    top: -30%; 
-    width: 160%; 
-    height: 160%; 
-    border-radius: 50%; 
-    background: radial-gradient(circle, rgba(var(--tint),.22) 0%, transparent 62%); 
-    opacity: .35; 
-    pointer-events: none; 
-    transition: opacity .3s; 
-  }
-  
-  .ripple { 
-    position: absolute; 
-    left: 0; top: 0; 
-    width: 100%; height: var(--s); 
-    border-radius: 50%; 
-    border: 1px solid rgba(255,255,255,.35); 
-    opacity: 0; pointer-events: none; 
-  }
-  
-  .seat { 
-    position: absolute; 
-    left: 6%; right: 6%; bottom: -3%; height: 13%; 
-    border-radius: 50%; 
-    background: radial-gradient(ellipse at 50% 40%, rgba(0,0,0,.9), rgba(0,0,0,0) 72%); 
-    box-shadow: 0 10px 34px rgba(var(--tint),.1); 
-    pointer-events: none; 
-  }
-  
-  .lean { 
-    position: absolute; 
-    left: 0; top: 0; 
-    width: 100%; height: var(--s); 
-    transform-origin: 50% 100%; 
-    transform: translate(calc(var(--bx,0)*1%), var(--sink,0%)) rotate(calc(var(--bx,0)*.8deg + var(--tilt,0deg))); 
-    transition: transform .4s cubic-bezier(.3,.8,.3,1); 
-  }
-  
-  .breath { 
-    width: 100%; height: 100%; 
-    transform-origin: 50% 100%; 
-    animation: breathe 4.5s ease-in-out infinite; 
-  }
+  html, body { background: transparent !important; margin: 0; padding: 0; overflow: hidden; width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; -webkit-tap-highlight-color: transparent; }
+  :root { --s: 90px; --level: 0; }
+  .char { --tint: 255,255,255; position: relative; width: var(--s); height: calc(var(--s)*1.1); cursor: pointer; transform-origin: 50% 100%; }
+  .lean { position: absolute; left: 0; top: 0; width: 100%; height: var(--s); transform-origin: 50% 100%; transform: translate(calc(var(--bx,0)*1%), 0) rotate(calc(var(--bx,0)*.8deg)); transition: transform .4s cubic-bezier(.3,.8,.3,1); }
+  .breath { width: 100%; height: 100%; transform-origin: 50% 100%; animation: breathe 4.5s ease-in-out infinite; }
   @keyframes breathe { 0%,100%{transform:scale(1,1)} 50%{transform:scale(1.018,.982)} }
-  
-  .orb { 
-    position: absolute; 
-    left: 0; right: 0; top: 3%; bottom: 0; 
-    border-radius: 50% / 54% 54% 46% 46%; 
-    overflow: hidden; 
-    background: radial-gradient(circle at 36% 26%, #fff 0%, #f2f2f4 28%, #c8c8cd 62%, #74747c 100%); 
-    box-shadow: inset -8px -14px 28px rgba(0,0,0,.35), inset 6px 8px 22px rgba(255,255,255,.9), 0 14px 34px rgba(0,0,0,.6), 0 0 60px rgba(var(--tint),.16); 
-  }
-  
-  .orb::after { 
-    content: ''; 
-    position: absolute; inset: 0; 
-    border-radius: inherit; 
-    background: conic-gradient(from 0deg, transparent 0deg, rgba(255,255,255,.65) 50deg, transparent 120deg); 
-    mix-blend-mode: overlay; 
-    opacity: 0; 
-    animation: spin 2s linear infinite; 
-    pointer-events: none; 
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  
-  .eyes { 
-    position: absolute; inset: 0; 
-    transform: translate(calc(var(--lx,0)*1%), calc(var(--ly,0)*1%)); 
-    transition: transform .45s cubic-bezier(.3,.8,.3,1); 
-  }
-  
-  .eye { 
-    position: absolute; 
-    top: 46%; 
-    width: 11%; height: 25%; 
-    margin: -12.5% 0 0 -5.5%; 
-    animation: blink 5.5s infinite; 
-    transition: scale .3s, translate .3s; 
-  }
-  .eye.l { left: 36%; }
-  .eye.r { left: 64%; animation-delay: .04s; }
-  
+  .orb { position: absolute; left: 0; right: 0; top: 0; bottom: 0; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 35% 30%, #fff 0%, #e0e0e0 40%, #a0a0a0 100%); box-shadow: inset -8px -14px 28px rgba(0,0,0,.15), inset 6px 8px 22px rgba(255,255,255,.8), 0 14px 34px rgba(0,0,0,.5); }
+  .eyes { position: absolute; inset: 0; }
+  .eye { position: absolute; top: 46%; width: 12px; height: 28px; margin: -14px 0 0 -6px; animation: blink 5.5s infinite; }
+  .eye.l { left: 38%; }
+  .eye.r { left: 62%; animation-delay: .04s; }
   @keyframes blink { 0%,90%,100%{transform:scaleY(1)} 93%,96%{transform:scaleY(.08)} }
-  
-  .eye i { 
-    position: absolute; 
-    left: 0; right: 0; top: 0; 
-    height: 100%; 
-    border-radius: 999px; 
-    background: #0a0a0a; 
-    clip-path: polygon(0 0,100% 0,100% 100%,0 100%); 
-    transition: clip-path .3s, height .3s, top .3s, border-radius .3s, transform .3s; 
-  }
-  
-  .mouth { 
-    position: absolute; 
-    left: 50%; top: 68%; 
-    width: 9%; height: 2.2%; 
-    margin-left: -4.5%; 
-    background: #0a0a0a; 
-    border-radius: 999px; 
-    opacity: 0; 
-    transition: all .25s; 
-  }
-
-  .char[data-mood="happy"] .eye i { height: 52%; top: 22%; border-radius: 999px 999px 10px 10px; }
-  .char[data-mood="happy"] .mouth { opacity: 1; width: 18%; margin-left: -9%; height: 7%; border-radius: 0 0 999px 999px; }
-  
-  .char[data-mood="angry"] .eye.l i { clip-path: polygon(0 0,100% 42%,100% 100%,0 100%); }
-  .char[data-mood="angry"] .eye.r i { clip-path: polygon(0 42%,100% 0,100% 100%,0 100%); }
-  .char[data-mood="angry"] .mouth { opacity: 1; width: 13%; margin-left: -6.5%; height: 4%; top: 71%; border-radius: 999px 999px 0 0; }
-  
-  .char[data-mood="sad"] .eye.l i { clip-path: polygon(0 42%,100% 0,100% 100%,0 100%); }
-  .char[data-mood="sad"] .eye.r i { clip-path: polygon(0 0,100% 42%,100% 100%,0 100%); }
-  .char[data-mood="sad"] .eye { scale: .92; }
-  .char[data-mood="sad"] .mouth { opacity: 1; width: 12%; margin-left: -6%; height: 4%; top: 72%; border-radius: 999px 999px 0 0; }
-  
-  .char[data-mood="sarcastic"] .eye.l i { clip-path: polygon(0 44%,100% 44%,100% 100%,0 100%); }
-  .char[data-mood="sarcastic"] .eye.r { scale: 1.1; translate: 0 -8%; }
-  .char[data-mood="sarcastic"] .mouth { opacity: 1; width: 14%; margin-left: -4%; height: 2.4%; transform: rotate(-9deg); }
-  
-  .char[data-mood="surprised"] .eye { scale: 1.22; }
-  .char[data-mood="surprised"] .mouth { opacity: 1; width: 7%; margin-left: -3.5%; height: 9%; border-radius: 50%; }
-  
-  .char[data-mood="curious"] .eye.l { scale: 1.18; }
-  .char[data-mood="curious"] .eye.r { scale: .88; }
-  .char[data-mood="curious"] .mouth { opacity: 1; width: 8%; margin-left: -1%; height: 2%; }
-  
-  .char[data-mood="sleepy"] .eye i { height: 14%; top: 43%; }
-  
-  .bubble { 
-    position: absolute; 
-    left: 84%; top: -4%; 
-    scale: .3; opacity: 0; 
-    pointer-events: none; 
-    background: #fff; 
-    color: #0a0a0a; 
-    border-radius: 14px; 
-    padding: 6px 12px; 
-    font-size: 12px; font-weight: 600; letter-spacing: 3px; 
-    white-space: nowrap; 
-    transform-origin: 0 100%; 
-    transition: opacity .25s, scale .35s cubic-bezier(.34,1.56,.64,1); 
-    box-shadow: 0 10px 30px rgba(0,0,0,.6); 
-    z-index: 10; 
-  }
-  .bubble::before, .bubble::after { content: ''; position: absolute; background: #fff; border-radius: 50%; }
-  .bubble::before { width: 8px; height: 8px; left: 6px; bottom: -7px; }
-  .bubble::after { width: 5px; height: 5px; left: -2px; bottom: -14px; }
-  
-  .zzz { 
-    position: absolute; 
-    right: -6%; top: -4%; 
-    font-weight: 600; 
-    font-size: calc(var(--s) * .13); 
-    color: #8a8a96; 
-    opacity: 0; 
-    pointer-events: none; 
-  }
-  .char[data-mood="sleepy"] .zzz { animation: zzz 3s ease-in-out infinite; }
-  @keyframes zzz { 0%{opacity:0;transform:translate(0,10px)} 30%{opacity:.9} 100%{opacity:0;transform:translate(10px,-18px)} }
+  .eye i { position: absolute; left: 0; right: 0; top: 0; height: 100%; border-radius: 10px; background: #000; }
 </style>
 </head>
-<body data-state="idle">
+<body>
   <div class="char" id="char" data-mood="neutral">
-    <div class="ripple"></div>
-    <div class="ripple"></div>
-    <div class="halo"></div>
-    <div class="seat"></div>
     <div class="lean" id="lean">
       <div class="breath">
         <div class="orb">
           <div class="eyes" id="eyes">
             <div class="eye l"><i></i></div>
             <div class="eye r"><i></i></div>
-            <div class="mouth"></div>
           </div>
         </div>
       </div>
     </div>
-    <div class="bubble"><span id="sym"></span></div>
-    <div class="zzz">z Z z</div>
   </div>
 
   <script>
-    var mood = 'neutral';
-    var asleep = false;
-    var lastActive = Date.now();
-    var ptrT = 0;
-    var moodT = null;
-    var state = 'idle';
-    
-    var char = document.getElementById('char');
-    var lean = document.getElementById('lean');
-    var eyes = document.getElementById('eyes');
-    var symEl = document.getElementById('sym');
-    
-    var rand = function(a, b) { return a + Math.random() * (b - a); };
-    var clamp = function(v, a, b) { return Math.min(b, Math.max(a, v)); };
-    var rest = function() { return (asleep ? 'sleepy' : 'neutral'); };
+    const { SpeechRecognition, TextToSpeech } = Capacitor.Plugins;
+    let isListening = false;
 
-    function setMood(m, ms) {
-      clearTimeout(moodT);
-      mood = m;
-      if(char) char.dataset.mood = m;
-      if (ms) moodT = setTimeout(function() { setMood(rest()); }, ms);
-    }
+    document.getElementById('char').addEventListener('click', async () => {
+      if (isListening) return;
+      isListening = true;
 
-    function look(x, y) {
-      if(!eyes || !lean) return;
-      eyes.style.setProperty('--lx', x.toFixed(1));
-      eyes.style.setProperty('--ly', y.toFixed(1));
-      lean.style.setProperty('--bx', (x * 0.3).toFixed(2));
-    }
+      try {
+        const perm = await SpeechRecognition.requestPermissions();
+        if (perm.speechRecognition !== 'granted') return;
 
-    function bump(cls) {
-      if(!char) return;
-      char.classList.remove('hop', 'wiggle', 'nod');
-      void char.offsetWidth;
-      char.classList.add(cls);
-      setTimeout(function() { char.classList.remove(cls); }, 900);
-    }
+        SpeechRecognition.removeAllListeners();
+        
+        SpeechRecognition.addListener('partialResults', (data) => {
+          document.querySelectorAll('.eye').forEach(e => e.style.transform = 'scale(1.2)');
+        });
 
-    function touch() {
-      lastActive = Date.now();
-      if (asleep) {
-        asleep = false;
-        setMood('surprised', 900);
-        bump('hop');
-      }
-    }
+        SpeechRecognition.addListener('listeningState', async (data) => {
+          document.querySelectorAll('.eye').forEach(e => e.style.transform = 'scale(1)');
+          if (data.status === 'stopped') {
+            isListening = false;
+            if (data.matches && data.matches.length > 0) {
+              // Aquí llamamos a la IA (simulado por ahora para la burbuja)
+              const res = await fetch('https://dixhub.one/v1/nova?text=' + encodeURIComponent(data.matches[0]), {
+                headers: { 'x-api-key': 'dix_hd9b9m2orplb' }
+              });
+              const json = await res.json();
+              if (json.data && json.data.response) {
+                await TextToSpeech.speak({ text: json.data.response, lang: 'es-ES' });
+              }
+            }
+          }
+        });
 
-    window.addEventListener('pointermove', function(e) {
-      if (asleep) return touch();
-      if(!char) return;
-      var r = char.getBoundingClientRect();
-      var dx = (e.clientX - (r.left + r.width / 2)) / innerWidth * 2;
-      var dy = (e.clientY - (r.top + r.height / 2)) / innerHeight * 2;
-      look(clamp(dx * 12, -9, 9), clamp(dy * 9, -6, 8));
-      ptrT = Date.now();
-      lastActive = Date.now();
-    });
-    
-    window.addEventListener('pointerdown', touch);
-
-    function life() {
-      if (state === 'idle') {
-        if (!asleep && Date.now() - lastActive > 50000) {
-          asleep = true;
-          setMood('sleepy');
-          look(0, 6);
-        } else if (!asleep && mood === 'neutral' && Date.now() - ptrT > 3500) {
-          var r = Math.random();
-          if (r < 0.45) look(rand(-9, 9), rand(-5, 6));
-          else if (r < 0.58) { setMood('sarcastic', 1900); look(rand(5, 8) * (Math.random() < 0.5 ? -1 : 1), -1); }
-          else if (r < 0.68) { setMood('happy', 1500); bump('hop'); }
-          else if (r < 0.76) bump('wiggle');
-          else if (r < 0.84) { setMood('curious', 1700); look(rand(-6, 6), -4); }
-          else if (r < 0.9) setMood('sleepy', 1100);
-          else if (r < 0.95) setMood('surprised', 900);
-          else look(0, 0);
-        }
-      }
-      setTimeout(life, 1700 + Math.random() * 2600);
-    }
-    life();
-
-    var symTimer = null;
-    function startSymbols() {
-      stopSymbols();
-      if(!symEl) return;
-      var tick = function() {
-        var s = '';
-        var sym = ['◈','◉','◆','◊','⬡','⬢','⌬','◐','◑','⟐','⟁','⧉','⧈','⨀','⨁','⨂','⎔','◒','◓'];
-        for (var i = 0; i < 4; i++) s += sym[(Math.random() * sym.length) | 0] + (i < 3 ? ' ' : '');
-        symEl.textContent = s;
-      };
-      tick();
-      symTimer = setInterval(tick, 100);
-    }
-    function stopSymbols() {
-      clearInterval(symTimer);
-      symTimer = null;
-      if(symEl) symEl.textContent = '';
-    }
-
-    char.addEventListener('click', function() {
-      if (state === 'idle') {
-        bump('nod');
-        setMood('happy', 1500);
+        await SpeechRecognition.start({ language: 'es-ES', partialResults: true, popup: false });
+      } catch (e) {
+        isListening = false;
       }
     });
   </script>
