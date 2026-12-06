@@ -214,8 +214,6 @@ body[data-state="speaking"] .eye{scale:1 calc(1 - var(--level)*0.3);}
 @keyframes hop{0%{transform:translateY(0) scale(1,1)}20%{transform:translateY(0) scale(1.08,.9)}50%{transform:translateY(-16%) scale(.95,1.08)}80%{transform:translateY(0) scale(1.06,.94)}100%{transform:none}}
 @keyframes wiggle{0%,100%{transform:rotate(0)}20%{transform:rotate(-9deg)}45%{transform:rotate(8deg)}70%{transform:rotate(-5deg)}85%{transform:rotate(3deg)}}
 @keyframes nod{0%,100%{transform:translateY(0)}30%{transform:translateY(8%) scale(1.02,.97)}60%{transform:translateY(-2%)}}
-
-
 </style>
 </head>
 <body data-state="idle">
@@ -308,6 +306,7 @@ function setState(s) {
   if (s === 'listening' && typeof setMood === 'function') setMood('curious');
   else if (typeof mood !== 'undefined' && mood === 'curious' && s !== 'listening' && typeof setMood === 'function') setMood(rest());
   if (s === 'idle' && typeof look === 'function') look(0, 0);
+  if (bridge() && bridge().resetTimer) bridge().resetTimer();
 }
 
 function hint(msg) {
@@ -592,6 +591,7 @@ textInput.addEventListener('input', function() {
   sendBtn.disabled = !this.value.trim();
   this.style.height = 'auto';
   this.style.height = this.scrollHeight + 'px';
+  if (bridge() && bridge().resetTimer) bridge().resetTimer();
 });
 
 textInput.addEventListener('keydown', function(e) {
