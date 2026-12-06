@@ -34,7 +34,13 @@ var ttsCtrl = null;
 var currentAudio = null;
 var runId = 0;
 var rafId = null;
-var root = document.documentElement;
+var charEl = null;
+var lastLevelTs = 0;
+
+function setLevel(val) {
+  if (!charEl) charEl = document.getElementById('char') || document.documentElement;
+  charEl.style.setProperty('--level', val);
+}
 
 function unlockAudio() {
   if (!audioCtx) {
@@ -44,14 +50,21 @@ function unlockAudio() {
       analyser.fftSize = 256;
       analyser.smoothingTimeConstant = 0.8;
       analyser.connect(audioCtx.destination);
-    } catch(e) {}
+    } catch (e) {}
   }
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
 }
 
 async function callAI(message) {
-  var url = CONFIG.API_BASE + '/nova?text=' + encodeURIComponent(message);
-  var res = await fetch(url, { headers: { 'x-api-key': CONFIG.API_KEY } });
+  var url = CONFIG.API_BASE + '/gemini';
+  var res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'x-api-key': CONFIG.API_KEY,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ text: message })
+  });
   if (!res.ok) throw new Error('AI HTTP ' + res.status);
   var data = await res.json();
   if (data && data.success === false) throw new Error('AI error');
@@ -66,27 +79,31 @@ async function fetchTTS(text, voice, signal) {
 }
 
 function startLevelLoop() {
-  if(!analyser) return;
+  if (!analyser) return;
   cancelAnimationFrame(rafId);
   var data = new Uint8Array(analyser.frequencyBinCount);
-  var loop = function() {
-    analyser.getByteFrequencyData(data);
-    var sum = 0;
-    for (var i = 0; i < data.length; i++) sum += data[i];
-    root.style.setProperty('--level', Math.min(sum / data.length / 110, 1).toFixed(3));
+  lastLevelTs = 0;
+  var loop = function(now) {
+    if (now - lastLevelTs >= 33) {
+      lastLevelTs = now;
+      analyser.getByteFrequencyData(data);
+      var sum = 0;
+      for (var i = 0; i < data.length; i++) sum += data[i];
+      setLevel(Math.min(sum / data.length / 110, 1).toFixed(3));
+    }
     rafId = requestAnimationFrame(loop);
   };
-  loop();
+  rafId = requestAnimationFrame(loop);
 }
 
 function stopLevelLoop() {
   cancelAnimationFrame(rafId);
-  root.style.setProperty('--level', 0);
+  setLevel(0);
 }
 
 function scheduleBuffer(audioBuffer, onStart) {
   return new Promise(function(resolve) {
-    if(!audioCtx || !analyser) return resolve();
+    if (!audioCtx || !analyser) return resolve();
     var src = audioCtx.createBufferSource();
     src.buffer = audioBuffer;
     src.connect(analyser);
@@ -299,12 +316,16 @@ async function speak(raw, id, onFirst, setMood) {
 
       var textToSpeak = chunks.join(' ');
       var t0 = performance.now();
-      var pulse = function() {
-        var t = (performance.now() - t0) / 1000;
-        root.style.setProperty('--level', (((Math.sin(t * 11) + 1) / 2) * 0.6).toFixed(3));
+      lastLevelTs = 0;
+      var pulse = function(now) {
+        if (now - lastLevelTs >= 33) {
+          lastLevelTs = now;
+          var t = (now - t0) / 1000;
+          setLevel((((Math.sin(t * 11) + 1) / 2) * 0.6).toFixed(3));
+        }
         rafId = requestAnimationFrame(pulse);
       };
-      pulse();
+      rafId = requestAnimationFrame(pulse);
 
       if (TextToSpeech) {
         await TextToSpeech.speak({ text: textToSpeak, lang: 'es-ES', rate: 1.0, pitch: 1.0, volume: 1.0 });
@@ -314,7 +335,7 @@ async function speak(raw, id, onFirst, setMood) {
       }
 
       cancelAnimationFrame(rafId);
-      root.style.setProperty('--level', 0);
+      setLevel(0);
     } catch (e) {}
     return;
   }
@@ -336,7 +357,7 @@ async function speak(raw, id, onFirst, setMood) {
   var started = function(c) {
     return function() {
       if (id !== runId) return;
-      if (first) { first = false; if(onFirst) onFirst(); }
+      if (first) { first = false; if (onFirst) onFirst(); }
       if (setMood && typeof moodOf === 'function') setMood(moodOf(c) || base);
     };
   };
