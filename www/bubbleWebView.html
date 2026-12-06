@@ -17,10 +17,11 @@
   .eye.r { left: 62%; animation-delay: .04s; }
   @keyframes blink { 0%,90%,100%{transform:scaleY(1)} 93%,96%{transform:scaleY(.08)} }
   .eye i { position: absolute; left: 0; right: 0; top: 0; height: 100%; border-radius: 10px; background: #000; }
+  .listening .eye { transform: scale(1.2); transition: transform 0.3s; }
 </style>
 </head>
 <body>
-  <div class="char" id="char" data-mood="neutral">
+  <div class="char" id="char">
     <div class="lean" id="lean">
       <div class="breath">
         <div class="orb">
@@ -34,45 +35,39 @@
   </div>
 
   <script>
-    const { SpeechRecognition, TextToSpeech } = Capacitor.Plugins;
     let isListening = false;
 
-    document.getElementById('char').addEventListener('click', async () => {
+    document.getElementById('char').addEventListener('click', () => {
       if (isListening) return;
-      isListening = true;
-
-      try {
-        const perm = await SpeechRecognition.requestPermissions();
-        if (perm.speechRecognition !== 'granted') return;
-
-        SpeechRecognition.removeAllListeners();
-        
-        SpeechRecognition.addListener('partialResults', (data) => {
-          document.querySelectorAll('.eye').forEach(e => e.style.transform = 'scale(1.2)');
-        });
-
-        SpeechRecognition.addListener('listeningState', async (data) => {
-          document.querySelectorAll('.eye').forEach(e => e.style.transform = 'scale(1)');
-          if (data.status === 'stopped') {
-            isListening = false;
-            if (data.matches && data.matches.length > 0) {
-              // Aquí llamamos a la IA (simulado por ahora para la burbuja)
-              const res = await fetch('https://dixhub.one/v1/nova?text=' + encodeURIComponent(data.matches[0]), {
-                headers: { 'x-api-key': 'dix_hd9b9m2orplb' }
-              });
-              const json = await res.json();
-              if (json.data && json.data.response) {
-                await TextToSpeech.speak({ text: json.data.response, lang: 'es-ES' });
-              }
-            }
-          }
-        });
-
-        await SpeechRecognition.start({ language: 'es-ES', partialResults: true, popup: false });
-      } catch (e) {
-        isListening = false;
+      if (window.AndroidBridge) {
+        window.AndroidBridge.startListening();
       }
     });
+
+    window.onListening = function(status) {
+      isListening = status;
+      const char = document.getElementById('char');
+      if (status) {
+        char.classList.add('listening');
+      } else {
+        char.classList.remove('listening');
+      }
+    };
+
+    window.onSpeechResult = function(text) {
+      fetch('https://dixhub.one/v1/nova?text=' + encodeURIComponent(text), {
+        headers: { 'x-api-key': 'dix_hd9b9m2orplb' }
+      })
+      .then(res => res.json())
+      .then(json => {
+        if (json.data && json.data.response) {
+          if (window.AndroidBridge) {
+            window.AndroidBridge.speak(json.data.response);
+          }
+        }
+      })
+      .catch(err => console.error(err));
+    };
   </script>
 </body>
 </html>
