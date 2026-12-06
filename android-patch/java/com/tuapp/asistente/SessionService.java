@@ -7,6 +7,6 @@ import android.service.voice.VoiceInteractionSessionService;
 public class SessionService extends VoiceInteractionSessionService {
     @Override
     public VoiceInteractionSession onNewSession(Bundle args) {
-        return new VoiceInteractionSession(this);
+        return new OrbitSession(this);
     }
 }
