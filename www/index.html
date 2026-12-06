@@ -32,19 +32,37 @@
       <div class="lean" id="lean">
         <div class="breath">
           <div class="orb">
-            <svg class="orb-svg" viewBox="0 0 640 520" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+            <svg class="orb-svg" viewBox="0 0 640 520" preserveAspectRatio="xMidYMid meet" shape-rendering="geometricPrecision" xmlns="http://www.w3.org/2000/svg">
               <defs>
                 <radialGradient id="headFill" cx="38%" cy="28%" r="85%">
                   <stop offset="0" stop-color="#ffffff"/>
-                  <stop offset="1" stop-color="#ebebeb"/>
+                  <stop offset="0.82" stop-color="#f0f0f3"/>
+                  <stop offset="1" stop-color="#dcdce2"/>
                 </radialGradient>
               </defs>
               <ellipse cx="320" cy="250" rx="285" ry="235" fill="url(#headFill)"/>
+              <g class="visor" id="eyes">
+                <rect x="110" y="137" width="420" height="250" rx="125" ry="125" fill="#000000"/>
+                <g class="brows">
+                  <rect class="brow l" x="192" y="172" width="80" height="16" rx="8" fill="#ffffff"/>
+                  <rect class="brow r" x="368" y="172" width="80" height="16" rx="8" fill="#ffffff"/>
+                </g>
+                <g class="eye-group l">
+                  <g class="eye l">
+                    <rect class="eye-rect" x="206.5" y="207" width="52" height="110" rx="26" fill="#ffffff"/>
+                    <path class="eye-arc" d="M 198 274 Q 232.5 224 267 274" fill="none" stroke="#ffffff" stroke-width="18" stroke-linecap="round"/>
+                  </g>
+                  <path class="tear l" d="M 232.5 304 C 232.5 304 221 322 221 330 A 11.5 11.5 0 0 0 244 330 C 244 322 232.5 304 232.5 304 Z" fill="#9fd0ff"/>
+                </g>
+                <g class="eye-group r">
+                  <g class="eye r">
+                    <rect class="eye-rect" x="381.5" y="207" width="52" height="110" rx="26" fill="#ffffff"/>
+                    <path class="eye-arc" d="M 373 274 Q 407.5 224 442 274" fill="none" stroke="#ffffff" stroke-width="18" stroke-linecap="round"/>
+                  </g>
+                  <path class="tear r" d="M 407.5 304 C 407.5 304 396 322 396 330 A 11.5 11.5 0 0 0 419 330 C 419 322 407.5 304 407.5 304 Z" fill="#9fd0ff"/>
+                </g>
+              </g>
             </svg>
-            <div class="orb-inner" id="eyes">
-              <div class="eye l"></div>
-              <div class="eye r"></div>
-            </div>
           </div>
         </div>
       </div>
@@ -74,6 +92,7 @@
     </div>
   </div>
 </div>
+
 <script>
 (function(){
   var vv = window.visualViewport;
@@ -91,11 +110,11 @@
   }
   function sched(){ if (!raf) raf = requestAnimationFrame(apply); }
   if (vv) {
-    vv.addEventListener('resize', sched);
-    vv.addEventListener('scroll', sched);
+    vv.addEventListener('resize', sched, { passive: true });
+    vv.addEventListener('scroll', sched, { passive: true });
   }
-  window.addEventListener('scroll', sched);
-  window.addEventListener('resize', sched);
+  window.addEventListener('scroll', sched, { passive: true });
+  window.addEventListener('resize', sched, { passive: true });
   document.addEventListener('focusin', function(){ sched(); setTimeout(sched, 120); setTimeout(sched, 350); });
   document.addEventListener('focusout', function(){ setTimeout(sched, 100); setTimeout(sched, 350); });
   apply();
