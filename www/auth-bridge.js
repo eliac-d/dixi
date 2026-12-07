@@ -2,7 +2,7 @@ const { SocialLogin } = window.Capacitor.Plugins;
 
 const AUTH_CONFIG = {
   API_BASE: 'https://dixhub.one',
-  GOOGLE_WEB_CLIENT_ID: '86701782741-rusvuumqc8nednvthmrbtpnt6v155bri.apps.googleusercontent.com'
+  GOOGLE_WEB_CLIENT_ID: '86701782741-bg1pi4vcn2bdenth3d651l3nt55qkrrj.apps.googleusercontent.com'
 };
 
 window.AuthBridge = {
