@@ -1,6 +1,6 @@
 const AUTH_CONFIG = {
   API_BASE: 'https://dixhub.one',
-  GITHUB_CLIENT_ID: 'TU_GITHUB_CLIENT_ID_AQUI',
+  GITHUB_CLIENT_ID: 'Ov23liLHh42HHGknnIEK',
   GITHUB_REDIRECT_URI: 'https://dixhub.one/login'
 };
 
