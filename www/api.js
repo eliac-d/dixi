@@ -74,6 +74,7 @@ var runId = 0;
 var rafId = null;
 var charEl = null;
 var lastLevelTs = 0;
+var renderModelUI = null;
 
 function setLevel(val) {
   if (!charEl) charEl = document.getElementById('char') || document.documentElement;
@@ -97,13 +98,24 @@ function buildPrompt(message, includeSystem) {
   return includeSystem ? (ORBIT_SYSTEM + message) : message;
 }
 
+function setActiveModel(id) {
+  var valid = false;
+  for (var i = 0; i < AI_MODELS.length; i++) {
+    if (AI_MODELS[i].id === id) { valid = true; break; }
+  }
+  if (!valid) id = 'chat';
+  CONFIG.AI_MODEL = id;
+  persistModel(id);
+  if (renderModelUI) renderModelUI();
+}
+
 async function callAI(message) {
   var model = readModel();
   CONFIG.AI_MODEL = model;
   var headers = { 'x-api-key': CONFIG.API_KEY };
 
   if (model === 'chat') {
-    var chatUrl = CONFIG.API_BASE + '/chat?message=' + encodeURIComponent(buildPrompt(message, true));
+    var chatUrl = CONFIG.API_BASE + '/chat?message=' + encodeURIComponent(message);
     var chatRes = await fetch(chatUrl, { headers: headers });
     if (!chatRes.ok) throw new Error('AI HTTP ' + chatRes.status);
     var chatData = await chatRes.json();
@@ -171,11 +183,6 @@ function initModelSelector() {
   var menu = document.getElementById('modelMenu');
   var label = document.getElementById('modelLabel');
   var wrap = btn ? btn.parentElement : null;
-  var newChatBtn = document.getElementById('newChatBtn');
-
-  if (newChatBtn) {
-    newChatBtn.addEventListener('click', resetModelSession);
-  }
 
   if (!btn || !menu || !label) return;
 
@@ -198,9 +205,7 @@ function initModelSelector() {
       (function(id) {
         opt.addEventListener('click', function(e) {
           e.stopPropagation();
-          CONFIG.AI_MODEL = id;
-          persistModel(id);
-          render();
+          setActiveModel(id);
           close();
         });
       })(m.id);
@@ -212,6 +217,8 @@ function initModelSelector() {
     menu.classList.remove('open');
     if (wrap) wrap.classList.remove('open');
   }
+
+  renderModelUI = render;
 
   btn.addEventListener('click', function(e) {
     e.stopPropagation();
