@@ -46,8 +46,7 @@ document.addEventListener('selectionchange', function() {
 
 textInput.addEventListener('input', function() {
   this.style.height = 'auto';
-  this.style.height = (this.scrollHeight) + 'px';
-  if (this.value.length > 0) this.style.height = 'auto';
+  this.style.height = this.scrollHeight + 'px';
   sendBtn.disabled = !this.value.trim();
 });
 
@@ -61,11 +60,11 @@ function saveHistory() {
 }
 
 function loadHistory() {
-  var json = "[]";
+  var json = '[]';
   if (AndroidBridge && AndroidBridge.loadChat) {
     json = AndroidBridge.loadChat();
   } else {
-    json = localStorage.getItem('orbit_history') || "[]";
+    json = localStorage.getItem('orbit_history') || '[]';
   }
   chatHistory = JSON.parse(json);
   renderHistory();
@@ -88,7 +87,7 @@ document.addEventListener('visibilitychange', function() {
 });
 
 function renderHistory() {
-  if(!historyList) return;
+  if (!historyList) return;
   historyList.innerHTML = '';
   if (chatHistory.length === 0) {
     historyList.innerHTML = '<p style="color:#666;font-size:0.9rem;">No hay conversaciones.</p>';
@@ -108,13 +107,15 @@ function newChat() {
   messagesEl.innerHTML = '';
   currentSessionIndex = -1;
   textInput.value = '';
+  textInput.style.height = 'auto';
   sendBtn.disabled = true;
-  if(historyPanel) historyPanel.classList.remove('open');
-  if(typeof setState === 'function') setState('idle');
+  if (typeof resetModelSession === 'function') resetModelSession();
+  if (historyPanel) historyPanel.classList.remove('open');
+  if (typeof setState === 'function') setState('idle');
 }
 
 function loadChat(index) {
-  if(!messagesEl) return;
+  if (!messagesEl) return;
   messagesEl.innerHTML = '';
   currentSessionIndex = index;
   document.body.classList.add('chat');
@@ -129,45 +130,84 @@ function loadChat(index) {
     messagesEl.appendChild(m);
   });
   scrollDown();
-  if(historyPanel) historyPanel.classList.remove('open');
+  if (historyPanel) historyPanel.classList.remove('open');
 }
 
 newChatBtn.addEventListener('click', newChat);
-menuBtn.addEventListener('click', function() { if(historyPanel) historyPanel.classList.add('open'); });
-closeHistory.addEventListener('click', function() { if(historyPanel) historyPanel.classList.remove('open'); });
+menuBtn.addEventListener('click', function() { if (historyPanel) historyPanel.classList.add('open'); });
+closeHistory.addEventListener('click', function() { if (historyPanel) historyPanel.classList.remove('open'); });
 
 function setState(s) {
   window.state = s;
   document.body.dataset.state = s;
-  if(statusEl) statusEl.textContent = { idle: 'toca para hablar', listening: 'escuchando…', thinking: 'pensando…', speaking: 'hablando…' }[s] || '';
-  if(micBtn) micBtn.classList.toggle('on', s === 'listening');
-  if(typeof touch === 'function') touch();
-  if (s === 'thinking' && typeof startSymbols === 'function') startSymbols(); else if(typeof stopSymbols === 'function') stopSymbols();
+  if (statusEl) statusEl.textContent = { idle: 'toca para hablar', listening: 'escuchando…', thinking: 'pensando…', speaking: 'hablando…' }[s] || '';
+  if (micBtn) micBtn.classList.toggle('on', s === 'listening');
+  if (typeof touch === 'function') touch();
+  if (s === 'thinking' && typeof startSymbols === 'function') startSymbols(); else if (typeof stopSymbols === 'function') stopSymbols();
   if (s === 'listening' && typeof setMood === 'function') setMood('curious');
   else if (typeof mood !== 'undefined' && mood === 'curious' && s !== 'listening' && typeof setMood === 'function') setMood(rest());
   if (s === 'idle' && typeof look === 'function') look(0, 0);
 }
 
 function showError(msg) {
-  if(!errorEl) return;
+  if (!errorEl) return;
   errorEl.textContent = msg;
   errorEl.classList.add('show');
   clearTimeout(showError._t);
   showError._t = setTimeout(function() { errorEl.classList.remove('show'); }, 4500);
-  if(typeof setMood === 'function') setMood('sad', 2200);
+  if (typeof setMood === 'function') setMood('sad', 2200);
+}
+
+function finishDictation() {
+  isDictating = false;
+  if (micBtn) micBtn.classList.remove('on');
+  if (window.state === 'listening') setState('idle');
+  if (textInput && textInput.value.trim()) submitText();
 }
 
 async function toggleDictation() {
   if (isDictating) {
-    try { if (SpeechRecognition) await SpeechRecognition.stop(); } catch (e) {}
-    isDictating = false;
-    if(micBtn) micBtn.classList.remove('on');
-    if(typeof setState === 'function') setState('idle');
+    try { if (SpeechRecognition && SpeechRecognition.stop) await SpeechRecognition.stop(); } catch (e) {}
+    finishDictation();
     return;
   }
 
   if (!SpeechRecognition) {
-    showError('Falta el plugin de micrófono en la app.');
+    var WebSpeech = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!WebSpeech) {
+      showError('Falta el plugin de micrófono en la app.');
+      return;
+    }
+    try {
+      var rec = new WebSpeech();
+      rec.lang = 'es-ES';
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      isDictating = true;
+      if (micBtn) micBtn.classList.add('on');
+      textInput.value = '';
+      if (sendBtn) sendBtn.disabled = true;
+      setState('listening');
+      rec.onresult = function(ev) {
+        var resText = '';
+        for (var i = 0; i < ev.results.length; i++) resText += ev.results[i][0].transcript;
+        textInput.value = resText.trim();
+        if (sendBtn) sendBtn.disabled = !textInput.value;
+      };
+      rec.onerror = function() {
+        isDictating = false;
+        if (micBtn) micBtn.classList.remove('on');
+        if (window.state === 'listening') setState('idle');
+        showError('No se pudo activar el micrófono.');
+      };
+      rec.onend = function() { finishDictation(); };
+      rec.start();
+    } catch (e) {
+      isDictating = false;
+      if (micBtn) micBtn.classList.remove('on');
+      setState('idle');
+      showError('Micrófono no disponible.');
+    }
     return;
   }
 
@@ -181,37 +221,47 @@ async function toggleDictation() {
     }
 
     var permission = await SpeechRecognition.requestPermissions();
-    if (permission.speechRecognition !== 'granted') {
+    var granted = permission && (permission.speechRecognition === 'granted' || permission.status === 'granted');
+    if (!granted) {
       showError('Permiso de micrófono denegado.');
       return;
     }
 
     isDictating = true;
-    if(micBtn) micBtn.classList.add('on');
+    if (micBtn) micBtn.classList.add('on');
     textInput.value = '';
-    if(sendBtn) sendBtn.disabled = true;
+    if (sendBtn) sendBtn.disabled = true;
 
-    SpeechRecognition.removeAllListeners();
+    if (SpeechRecognition.removeAllListeners) await SpeechRecognition.removeAllListeners();
     SpeechRecognition.addListener('partialResults', function(data) {
-      if (data.matches && data.matches.length > 0) {
+      if (data && data.matches && data.matches.length > 0) {
         textInput.value = data.matches[0];
-        if(sendBtn) sendBtn.disabled = false;
+        if (sendBtn) sendBtn.disabled = false;
       }
     });
 
     SpeechRecognition.addListener('listeningState', function(data) {
-      if (data.status === 'stopped') {
-        isDictating = false;
-        if(micBtn) micBtn.classList.remove('on');
-        if (window.state === 'listening') setState('idle');
+      if (data && data.status === 'stopped' && isDictating) {
+        finishDictation();
       }
     });
 
     setState('listening');
-    await SpeechRecognition.start({ language: 'es-ES', partialResults: true, popup: false });
+    var result = null;
+    try {
+      result = await SpeechRecognition.start({ language: 'es-ES', maxResults: 5, prompt: 'Habla ahora', partialResults: true, popup: false });
+    } catch (errPopup) {
+      result = await SpeechRecognition.start({ language: 'es-ES', maxResults: 5, prompt: 'Habla ahora', partialResults: true, popup: true });
+    }
+
+    if (result && result.matches && result.matches.length > 0) {
+      textInput.value = result.matches[0];
+      if (sendBtn) sendBtn.disabled = false;
+      finishDictation();
+    }
   } catch (e) {
     isDictating = false;
-    if(micBtn) micBtn.classList.remove('on');
+    if (micBtn) micBtn.classList.remove('on');
     if (window.state === 'listening') setState('idle');
     showError('Micrófono: ' + ((e && (e.message || e.errorMessage)) || 'no disponible'));
   }
@@ -224,10 +274,10 @@ function onCharTap() {
   setTimeout(function() { charEl.classList.remove('spinning'); }, 1500);
 }
 
-if(charEl) charEl.addEventListener('click', onCharTap);
-if(micBtn) micBtn.addEventListener('click', toggleDictation);
+if (charEl) charEl.addEventListener('click', onCharTap);
+if (micBtn) micBtn.addEventListener('click', toggleDictation);
 
-if(textInput) {
+if (textInput) {
   textInput.addEventListener('keydown', function(e) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -235,23 +285,26 @@ if(textInput) {
     }
   });
 }
-if(sendBtn) sendBtn.addEventListener('click', submitText);
+if (sendBtn) sendBtn.addEventListener('click', submitText);
 
 function submitText() {
-  if(!textInput) return;
+  if (!textInput) return;
   var txt = textInput.value.trim();
   if (!txt) return;
-  if(typeof unlockAudio === 'function') unlockAudio();
+  if (typeof unlockAudio === 'function') unlockAudio();
   textInput.value = '';
   textInput.style.height = 'auto';
-  if(sendBtn) sendBtn.disabled = true;
-  if (isDictating && SpeechRecognition) { SpeechRecognition.stop(); isDictating = false; }
-  if(typeof bump === 'function') bump('nod');
+  if (sendBtn) sendBtn.disabled = true;
+  if (isDictating && SpeechRecognition && SpeechRecognition.stop) {
+    try { SpeechRecognition.stop(); } catch (e) {}
+    isDictating = false;
+  }
+  if (typeof bump === 'function') bump('nod');
   runPipeline(txt);
 }
 
 async function runPipeline(text) {
-  if(typeof stopAll === 'function') stopAll();
+  if (typeof stopAll === 'function') stopAll();
   var id = ++runId;
 
   if (currentSessionIndex === -1) {
@@ -303,7 +356,7 @@ async function runPipeline(text) {
 }
 
 function addMessage(role, text) {
-  if(!messagesEl) return { innerHTML: '', closest: function() { return null; } };
+  if (!messagesEl) return { innerHTML: '', closest: function() { return null; } };
   document.body.classList.add('chat');
   var m = document.createElement('div');
   m.className = 'msg ' + role;
@@ -316,16 +369,26 @@ function addMessage(role, text) {
   return b;
 }
 
-function scrollDown() { if(messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight; }
+function scrollDown() { if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight; }
 function showDots(body) { body.innerHTML = '<span class="dots"><span></span><span></span><span></span></span>'; }
 
 function typeInto(body, text) {
-  clearInterval(typeTimer); var chars = Array.from(text); var step = Math.max(1, Math.round(chars.length / 350)); var i = 0;
-  finishType = function() { clearInterval(typeTimer); body.innerHTML = md(text); finishType = null; };
+  clearInterval(typeTimer);
+  var chars = Array.from(text);
+  var step = Math.max(2, Math.round(chars.length / 120));
+  var i = 0;
+  finishType = function() {
+    clearInterval(typeTimer);
+    body.innerHTML = md(text);
+    scrollDown();
+    finishType = null;
+  };
   typeTimer = setInterval(function() {
-    i += step; if (i >= chars.length) return finishType();
-    body.innerHTML = md(chars.slice(0, i).join('')); scrollDown();
-  }, 20);
+    i += step;
+    if (i >= chars.length) return finishType();
+    body.innerHTML = md(chars.slice(0, i).join(''));
+    scrollDown();
+  }, 45);
 }
 
 var FEM = /helena|sabina|laura|paulina|m[oó]nica|elvira|dalia|luc[ií]a|female|mujer|sof[ií]a|paloma|elena|camila|catalina|marisol|esperanza|salom[eé]|ximena|valentina|florencia|mar[ií]a/i;
@@ -335,7 +398,7 @@ function optHtml(v, name, tag) { return '<button class="opt" data-v="' + esc(v) 
 function voiceName(v) { if (v === 'system') return 'Predeterminada'; if (v.startsWith('sys:')) return v.slice(4).replace(/^(Microsoft|Google)\s*/i, ''); return 'Voz ' + v; }
 
 function buildMenu() {
-  if(!menu) return;
+  if (!menu) return;
   var h = '<h4>Voces Dix</h4>';
   for (var i = 1; i <= 10; i++) h += optHtml(String(i), 'Voz ' + i, '');
   h += '<h4>Del dispositivo</h4>' + optHtml('system', 'Predeterminada', '');
@@ -351,12 +414,13 @@ function buildMenu() {
 
 function setActiveVoice(v) {
   CONFIG.TTS_VOICE = v; persistVoice(v);
-  if(voiceLabel) voiceLabel.textContent = voiceName(v);
-  if(menu) menu.querySelectorAll('.opt').forEach(function(b) { b.classList.toggle('active', b.dataset.v === v); });
+  if (voiceLabel) voiceLabel.textContent = voiceName(v);
+  if (menu) menu.querySelectorAll('.opt').forEach(function(b) { b.classList.toggle('active', b.dataset.v === v); });
 }
 
 async function previewVoice(voice, btn) {
-  if(typeof unlockAudio === 'function') unlockAudio(); if(typeof stopAll === 'function') stopAll();
+  if (typeof unlockAudio === 'function') unlockAudio();
+  if (typeof stopAll === 'function') stopAll();
   setState('idle'); window.previewing = true; btn.classList.add('loading');
   try {
     var sample = 'Hola, esta es mi voz.';
@@ -370,14 +434,14 @@ async function previewVoice(voice, btn) {
         audio.onerror = function() { URL.revokeObjectURL(url); previewAudio = null; reject(); };
         audio.play().catch(reject);
       });
-      if(typeof setMood === 'function') setMood('happy', 1200);
+      if (typeof setMood === 'function') setMood('happy', 1200);
     }
     btn.classList.remove('invalid');
   } catch (e) { btn.classList.add('invalid'); showError('Voz no disponible'); }
   finally { btn.classList.remove('loading'); window.previewing = false; }
 }
 
-if(voiceBtn) voiceBtn.addEventListener('click', function(e) { e.stopPropagation(); if(menu) menu.classList.toggle('open'); });
+if (voiceBtn) voiceBtn.addEventListener('click', function(e) { e.stopPropagation(); if (menu) menu.classList.toggle('open'); });
 
 document.addEventListener('click', function(e) {
   if (menu && !menu.contains(e.target) && voiceBtn && !voiceBtn.contains(e.target)) menu.classList.remove('open');
@@ -393,7 +457,7 @@ loadHistory();
 (function() {
   if (!SpeechRecognition || !SpeechRecognition.checkPermissions) return;
   SpeechRecognition.checkPermissions().then(function(p) {
-    var s = p && p.speechRecognition;
+    var s = p && (p.speechRecognition || p.status);
     if (s && s !== 'granted' && s !== 'denied') SpeechRecognition.requestPermissions().catch(function() {});
   }).catch(function() {});
 })();
