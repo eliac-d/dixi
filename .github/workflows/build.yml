@@ -71,13 +71,13 @@ jobs:
         run: |
           sed -i '/android {/a \    signingConfigs {\n        debug {\n            storeFile file(System.getProperty("user.home") + "/.android/debug.keystore")\n            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }\n    }' android/app/build.gradle
 
+      - name: Get SHA-1
+        run: |
+          cd android
+          ./gradlew signingReport
+
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
-
-- name: Get SHA-1
-  run: |
-    cd android
-    ./gradlew signingReport
 
       - name: Build APK
         run: |
