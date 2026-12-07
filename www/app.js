@@ -1,22 +1,3 @@
-var profileBtn = document.getElementById('profileBtn');
-var logoutBtn = document.getElementById('logoutBtn');
-
-if (profileBtn) {
-  profileBtn.addEventListener('click', function() {
-    window.location.href = 'profile.html';
-  });
-}
-
-if (logoutBtn) {
-  logoutBtn.addEventListener('click', function() {
-    if (confirm('¿Estás seguro de que quieres cerrar sesión?')) {
-      localStorage.removeItem('orbit_api_key');
-      localStorage.removeItem('orbit_user_email');
-      window.location.href = 'login.html';
-    }
-  });
-}
-
 var state = 'idle';
 var previewing = false;
 var previewAudio = null;
