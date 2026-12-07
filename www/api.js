@@ -1,6 +1,23 @@
 var CapacitorPlugins = window.Capacitor && window.Capacitor.Plugins ? window.Capacitor.Plugins : {};
 var TextToSpeech = CapacitorPlugins.TextToSpeech;
 
+var AI_MODELS = [
+  { id: 'chat', name: 'Orbit Flash', desc: 'Rápido y directo', badge: '' },
+  { id: 'nova', name: 'Orbit Core', desc: 'Equilibrado e intermedio', badge: '' },
+  { id: 'deepai', name: 'Orbit Pro', desc: 'Mayor capacidad de respuesta', badge: '' },
+  { id: 'ecogpt', name: 'Orbit Memory', desc: 'Memoria y contexto continuo', badge: '★' },
+  { id: 'gemini', name: 'Orbit Ultra', desc: 'Contexto web y máximo nivel', badge: '' }
+];
+
+var ORBIT_SYSTEM = 'Instrucción del sistema: Tu nombre es Orbit. No menciones tu nombre ni te presentes a menos que el usuario te pregunte directamente cómo te llamas. Responde de forma natural en el idioma del usuario.\n\n';
+
+var ecoSession = {
+  conversation_id: '',
+  auth_token: '',
+  session_cookie: '',
+  client_session_id: ''
+};
+
 function readVoice() {
   var v = '';
   try {
@@ -19,11 +36,32 @@ function persistVoice(v) {
   } catch (e) {}
 }
 
+function readModel() {
+  var m = '';
+  try { m = localStorage.getItem('orbit_ai_model') || ''; } catch (e) {}
+  for (var i = 0; i < AI_MODELS.length; i++) {
+    if (AI_MODELS[i].id === m) return m;
+  }
+  return 'chat';
+}
+
+function persistModel(m) {
+  try { localStorage.setItem('orbit_ai_model', m); } catch (e) {}
+}
+
+function resetModelSession() {
+  ecoSession.conversation_id = '';
+  ecoSession.auth_token = '';
+  ecoSession.session_cookie = '';
+  ecoSession.client_session_id = '';
+}
+
 var CONFIG = {
   API_KEY: 'dix_hd9b9m2orplb',
   API_BASE: 'https://dixhub.one/v1',
   LANG: 'es-ES',
-  TTS_VOICE: readVoice()
+  TTS_VOICE: readVoice(),
+  AI_MODEL: readModel()
 };
 
 var audioCtx = null;
@@ -55,20 +93,147 @@ function unlockAudio() {
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
 }
 
+function buildPrompt(message, includeSystem) {
+  return includeSystem ? (ORBIT_SYSTEM + message) : message;
+}
+
 async function callAI(message) {
-  var url = CONFIG.API_BASE + '/gemini';
-  var res = await fetch(url, {
+  var model = readModel();
+  CONFIG.AI_MODEL = model;
+  var headers = { 'x-api-key': CONFIG.API_KEY };
+
+  if (model === 'chat') {
+    var chatUrl = CONFIG.API_BASE + '/chat?message=' + encodeURIComponent(buildPrompt(message, true));
+    var chatRes = await fetch(chatUrl, { headers: headers });
+    if (!chatRes.ok) throw new Error('AI HTTP ' + chatRes.status);
+    var chatData = await chatRes.json();
+    if (chatData && chatData.status === 'error') throw new Error('AI error');
+    return (chatData && chatData.reply) || '';
+  }
+
+  if (model === 'nova') {
+    var novaUrl = CONFIG.API_BASE + '/nova?text=' + encodeURIComponent(buildPrompt(message, true));
+    var novaRes = await fetch(novaUrl, { headers: headers });
+    if (!novaRes.ok) throw new Error('AI HTTP ' + novaRes.status);
+    var novaData = await novaRes.json();
+    if (novaData && novaData.success === false) throw new Error('AI error');
+    return (novaData && novaData.data && novaData.data.response) || '';
+  }
+
+  if (model === 'deepai') {
+    var deepUrl = CONFIG.API_BASE + '/deepai?text=' + encodeURIComponent(buildPrompt(message, true));
+    var deepRes = await fetch(deepUrl, { headers: headers });
+    if (!deepRes.ok) throw new Error('AI HTTP ' + deepRes.status);
+    var deepData = await deepRes.json();
+    if (deepData && deepData.success === false) throw new Error('AI error');
+    return (deepData && deepData.data && deepData.data.response) || '';
+  }
+
+  if (model === 'ecogpt') {
+    var isFirstTurn = !ecoSession.conversation_id;
+    var qs = new URLSearchParams();
+    qs.set('text', buildPrompt(message, isFirstTurn));
+    if (ecoSession.conversation_id) qs.set('conversation_id', ecoSession.conversation_id);
+    if (ecoSession.auth_token) qs.set('auth_token', ecoSession.auth_token);
+    if (ecoSession.session_cookie) qs.set('session_cookie', ecoSession.session_cookie);
+    if (ecoSession.client_session_id) qs.set('client_session_id', ecoSession.client_session_id);
+    var ecoUrl = CONFIG.API_BASE + '/ecogpt?' + qs.toString();
+    var ecoRes = await fetch(ecoUrl, { headers: headers });
+    if (!ecoRes.ok) throw new Error('AI HTTP ' + ecoRes.status);
+    var ecoData = await ecoRes.json();
+    if (ecoData && ecoData.ok === false) throw new Error('AI error');
+    if (ecoData) {
+      if (ecoData.conversation_id) ecoSession.conversation_id = ecoData.conversation_id;
+      if (ecoData.auth_token) ecoSession.auth_token = ecoData.auth_token;
+      if (ecoData.session_cookie) ecoSession.session_cookie = ecoData.session_cookie;
+      if (ecoData.client_session_id) ecoSession.client_session_id = ecoData.client_session_id;
+    }
+    return (ecoData && ecoData.reply) || '';
+  }
+
+  var gemUrl = CONFIG.API_BASE + '/gemini';
+  var gemRes = await fetch(gemUrl, {
     method: 'POST',
     headers: {
       'x-api-key': CONFIG.API_KEY,
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify({ text: message })
+    body: JSON.stringify({ text: buildPrompt(message, true) })
   });
-  if (!res.ok) throw new Error('AI HTTP ' + res.status);
-  var data = await res.json();
-  if (data && data.success === false) throw new Error('AI error');
-  return (data && data.data && data.data.response) || '';
+  if (!gemRes.ok) throw new Error('AI HTTP ' + gemRes.status);
+  var gemData = await gemRes.json();
+  if (gemData && gemData.success === false) throw new Error('AI error');
+  return (gemData && gemData.data && gemData.data.response) || '';
+}
+
+function initModelSelector() {
+  var btn = document.getElementById('modelBtn');
+  var menu = document.getElementById('modelMenu');
+  var label = document.getElementById('modelLabel');
+  var wrap = btn ? btn.parentElement : null;
+  var newChatBtn = document.getElementById('newChatBtn');
+
+  if (newChatBtn) {
+    newChatBtn.addEventListener('click', resetModelSession);
+  }
+
+  if (!btn || !menu || !label) return;
+
+  function render() {
+    var current = readModel();
+    menu.innerHTML = '';
+    for (var i = 0; i < AI_MODELS.length; i++) {
+      var m = AI_MODELS[i];
+      if (m.id === current) {
+        label.textContent = m.badge ? (m.name + ' ' + m.badge) : m.name;
+      }
+      var opt = document.createElement('button');
+      opt.type = 'button';
+      opt.className = 'model-opt' + (m.id === current ? ' active' : '');
+      opt.setAttribute('data-model', m.id);
+      opt.innerHTML =
+        '<span class="dot"></span>' +
+        '<span class="m-info"><span class="m-name">' + m.name + '</span><span class="m-desc">' + m.desc + '</span></span>' +
+        (m.badge ? '<span class="m-badge">' + m.badge + '</span>' : '');
+      (function(id) {
+        opt.addEventListener('click', function(e) {
+          e.stopPropagation();
+          CONFIG.AI_MODEL = id;
+          persistModel(id);
+          render();
+          close();
+        });
+      })(m.id);
+      menu.appendChild(opt);
+    }
+  }
+
+  function close() {
+    menu.classList.remove('open');
+    if (wrap) wrap.classList.remove('open');
+  }
+
+  btn.addEventListener('click', function(e) {
+    e.stopPropagation();
+    var isOpen = menu.classList.contains('open');
+    if (isOpen) close();
+    else {
+      menu.classList.add('open');
+      if (wrap) wrap.classList.add('open');
+    }
+  });
+
+  document.addEventListener('click', function(e) {
+    if (wrap && !wrap.contains(e.target)) close();
+  });
+
+  render();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initModelSelector);
+} else {
+  initModelSelector();
 }
 
 async function fetchTTS(text, voice, signal) {
