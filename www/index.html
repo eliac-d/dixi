@@ -1,154 +1,26 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content">
-<title>Orbit</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cargando Orbit...</title>
+    <style>
+        body { background: #09090b; color: #fff; display: flex; justify-content: center; align-items: center; height: 100vh; font-family: system-ui, sans-serif; margin: 0; }
+        .spinner { width: 40px; height: 40px; border: 3px solid rgba(255,255,255,0.1); border-top-color: #fff; border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
 </head>
-<body data-state="idle">
-
-<div class="history-panel" id="historyPanel">
-  <button class="close-history" id="closeHistory">×</button>
-  <h3>Historial</h3>
-  <div class="history-list-container" id="historyList"></div>
-  
-  <div class="sidebar-bottom">
-    <button class="sidebar-btn" id="profileBtn">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-      Mi Perfil
-    </button>
-    <button class="sidebar-btn logout" id="logoutBtn">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-      Cerrar Sesión
-    </button>
-  </div>
-</div>
-
-<div class="top-bar">
-  <div class="top-left">
-    <button class="icon-btn" id="newChatBtn" title="Nuevo Chat">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
-    </button>
-    <div class="model-wrap">
-      <button class="model-pill" id="modelBtn" type="button">
-        <span id="modelLabel">Orbit Flash</span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-      </button>
-      <div class="model-menu" id="modelMenu"></div>
-    </div>
-  </div>
-  <div class="top-right">
-    <button class="icon-btn auto-read on" id="autoReadBtn" type="button" title="Lectura automática">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
-    </button>
-    <button class="icon-btn" id="menuBtn" title="Historial">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
-    </button>
-  </div>
-</div>
-
-<div class="app">
-  <div class="stage" id="stage">
-    <div class="char" id="char" data-mood="neutral">
-      <div class="lean" id="lean">
-        <div class="breath">
-          <div class="orb">
-            <svg class="orb-svg" viewBox="0 0 640 520" preserveAspectRatio="xMidYMid meet" shape-rendering="geometricPrecision" xmlns="http://www.w3.org/2000/svg">
-              <defs>
-                <radialGradient id="headFill" cx="38%" cy="28%" r="85%">
-                  <stop offset="0" stop-color="#ffffff"/>
-                  <stop offset="0.82" stop-color="#f0f0f3"/>
-                  <stop offset="1" stop-color="#dcdce2"/>
-                </radialGradient>
-              </defs>
-              <ellipse cx="320" cy="250" rx="285" ry="235" fill="url(#headFill)"/>
-              <g class="visor" id="eyes">
-                <rect x="110" y="137" width="420" height="250" rx="125" ry="125" fill="#000000"/>
-                <g class="brows">
-                  <rect class="brow l" x="192" y="172" width="80" height="16" rx="8" fill="#ffffff"/>
-                  <rect class="brow r" x="368" y="172" width="80" height="16" rx="8" fill="#ffffff"/>
-                </g>
-                <g class="eye-group l">
-                  <g class="eye l">
-                    <rect class="eye-rect" x="206.5" y="207" width="52" height="110" rx="26" fill="#ffffff"/>
-                    <path class="eye-arc" d="M 198 274 Q 232.5 224 267 274" fill="none" stroke="#ffffff" stroke-width="18" stroke-linecap="round"/>
-                  </g>
-                  <path class="tear l" d="M 232.5 304 C 232.5 304 221 322 221 330 A 11.5 11.5 0 0 0 244 330 C 244 322 232.5 304 232.5 304 Z" fill="#9fd0ff"/>
-                </g>
-                <g class="eye-group r">
-                  <g class="eye r">
-                    <rect class="eye-rect" x="381.5" y="207" width="52" height="110" rx="26" fill="#ffffff"/>
-                    <path class="eye-arc" d="M 373 274 Q 407.5 224 442 274" fill="none" stroke="#ffffff" stroke-width="18" stroke-linecap="round"/>
-                  </g>
-                  <path class="tear r" d="M 407.5 304 C 407.5 304 396 322 396 330 A 11.5 11.5 0 0 0 419 330 C 419 322 407.5 304 407.5 304 Z" fill="#9fd0ff"/>
-                </g>
-              </g>
-            </svg>
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="hello">¿En qué te ayudo?</div>
-    <div class="sub">Toca al personaje para hablar o escribe abajo</div>
-    <div class="status" id="status">toca para hablar</div>
-  </div>
-
-  <div class="messages" id="messages"></div>
-
-  <div class="dock">
-    <div class="error" id="error"></div>
-    <div class="menu" id="menu"></div>
-    <div class="composer">
-      <button class="ib mic" id="micBtn" title="Dictar">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>
-      </button>
-      <textarea id="textInput" placeholder="Escribe un mensaje" rows="1"></textarea>
-      <button class="ib voice-btn" id="voiceBtn" title="Elegir voz">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
-        <span id="voiceLabel">Voz 3</span>
-      </button>
-      <button class="ib send" id="sendBtn" title="Enviar" disabled>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
-      </button>
-    </div>
-  </div>
-</div>
-
-<script>
-(function(){
-  var vv = window.visualViewport;
-  var root = document.documentElement;
-  var raf = 0;
-  function apply(){
-    raf = 0;
-    var h = window.innerHeight;
-    var vh = vv ? vv.height : h;
-    var vt = vv ? vv.offsetTop : 0;
-    var kb = Math.max(0, Math.round(h - vh - vt));
-    root.style.setProperty('--kb', kb + 'px');
-    root.style.setProperty('--vt', Math.max(0, Math.round(vt)) + 'px');
-    if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
-  }
-  function sched(){ if (!raf) raf = requestAnimationFrame(apply); }
-  if (vv) {
-    vv.addEventListener('resize', sched, { passive: true });
-    vv.addEventListener('scroll', sched, { passive: true });
-  }
-  window.addEventListener('scroll', sched, { passive: true });
-  window.addEventListener('resize', sched, { passive: true });
-  document.addEventListener('focusin', function(){ sched(); setTimeout(sched, 120); setTimeout(sched, 350); });
-  document.addEventListener('focusout', function(){ setTimeout(sched, 100); setTimeout(sched, 350); });
-  apply();
-})();
-</script>
-<script src="expressions.js"></script>
-<script src="api.js"></script>
-<script src="markdown.js"></script>
-<script src="character.js"></script>
-<script src="app.js"></script>
+<body>
+    <div class="spinner"></div>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var apiKey = localStorage.getItem('orbit_api_key');
+            if (apiKey && apiKey.startsWith('dix_')) {
+                window.location.replace('app.html');
+            } else {
+                window.location.replace('login.html');
+            }
+        });
+    </script>
 </body>
 </html>
