@@ -39,6 +39,67 @@ body{
 .icon-btn{background:transparent;border:none;color:#fff;cursor:pointer;padding:8px}
 .icon-btn svg{width:24px;height:24px}
 
+.model-wrap{position:relative;display:flex;align-items:center;justify-content:center}
+.model-pill{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  height:34px;
+  padding:0 14px;
+  border-radius:17px;
+  border:1px solid var(--line);
+  background:var(--surface);
+  color:var(--text);
+  font:inherit;
+  font-size:.84rem;
+  font-weight:500;
+  cursor:pointer;
+  transition:background-color .15s,border-color .15s,transform .15s;
+}
+.model-pill:active{transform:scale(.95)}
+.model-pill svg{width:14px;height:14px;color:var(--muted);transition:transform .2s}
+.model-wrap.open .model-pill svg{transform:rotate(180deg)}
+.model-menu{
+  position:absolute;
+  top:calc(100% + 8px);
+  left:50%;
+  width:248px;
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:16px;
+  padding:6px;
+  box-shadow:0 16px 40px rgba(0,0,0,.6);
+  opacity:0;
+  transform:translate3d(-50%,-6px,0) scale(.97);
+  transform-origin:top center;
+  pointer-events:none;
+  transition:opacity .18s,transform .18s;
+  z-index:120;
+}
+.model-menu.open{opacity:1;transform:translate3d(-50%,0,0) scale(1);pointer-events:auto}
+.model-opt{
+  width:100%;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:10px 12px;
+  border:none;
+  background:transparent;
+  color:var(--text);
+  font:inherit;
+  border-radius:11px;
+  cursor:pointer;
+  text-align:left;
+  transition:background-color .15s;
+}
+.model-opt:hover{background:var(--surface-2)}
+.model-opt .dot{width:8px;height:8px;border-radius:50%;border:1.5px solid #4a4a54;flex-shrink:0}
+.model-opt.active .dot{background:#fff;border-color:#fff}
+.model-opt .m-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.model-opt .m-name{font-size:.88rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.model-opt .m-desc{font-size:.72rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.model-opt .m-badge{font-size:.72rem;color:#ffd86b;flex-shrink:0}
+
 .stage{
   position:absolute;
   top:0;
