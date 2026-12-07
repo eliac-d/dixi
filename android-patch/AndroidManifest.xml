@@ -59,14 +59,5 @@
                 <action android:name="android.service.voice.VoiceInteractionSessionService" />
             </intent-filter>
         </service>
-
-        <service
-            android:name=".AssistantRecognitionService"
-            android:exported="true"
-            android:permission="android.permission.BIND_RECOGNITION_SERVICE">
-            <intent-filter>
-                <action android:name="android.speech.RecognitionService" />
-            </intent-filter>
-        </service>
     </application>
 </manifest>
