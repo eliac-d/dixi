@@ -74,6 +74,11 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
 
+- name: Get SHA-1
+  run: |
+    cd android
+    ./gradlew signingReport
+
       - name: Build APK
         run: |
           cd android
