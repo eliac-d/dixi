@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Mi Perfil - Orbit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="profile-screen">
+  <div class="profile-banner">
+    <button class="profile-back" onclick="window.location.href='app.html'">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+    </button>
+  </div>
+  
+  <div class="profile-header">
+    <div class="profile-avatar-container" id="avatarContainer" onclick="document.getElementById('avatarInput').click()">
+      <span id="avatarInitials">U</span>
+      <img id="avatarImg" src="" style="display:none;">
+      <div class="avatar-edit-badge">✎</div>
+    </div>
+    <input type="file" id="avatarInput" accept="image/*" hidden>
+    <div class="profile-name" id="profileName">Cargando...</div>
+    <div class="profile-email" id="profileEmail">Cargando...</div>
+  </div>
+
+  <div class="profile-stats">
+    <div class="stat-card">
+      <div class="stat-title">Uso de hoy</div>
+      <div class="stat-value" id="usedToday">0 / 100</div>
+      <div class="stat-bar-bg">
+        <div class="stat-bar-fill" id="usageBar"></div>
+      </div>
+    </div>
+    
+    <div class="stat-card">
+      <div class="stat-title">Solicitudes restantes</div>
+      <div class="stat-value" id="remainingRequests">100</div>
+    </div>
+  </div>
+</div>
+
+<script src="profile.js"></script>
+</body>
+</html>
