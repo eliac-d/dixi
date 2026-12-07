@@ -6,6 +6,7 @@ var typeTimer = null;
 var isDictating = false;
 var chatHistory = [];
 var currentSessionIndex = -1;
+var activeSpeakBtn = null;
 
 var CapacitorPlugins = window.Capacitor && window.Capacitor.Plugins ? window.Capacitor.Plugins : {};
 var SpeechRecognition = CapacitorPlugins.SpeechRecognition;
@@ -29,6 +30,33 @@ var menuBtn = document.getElementById('menuBtn');
 var newChatBtn = document.getElementById('newChatBtn');
 var closeHistory = document.getElementById('closeHistory');
 var charEl = document.getElementById('char');
+var autoReadBtn = document.getElementById('autoReadBtn');
+
+function readAutoRead() {
+  try {
+    var v = localStorage.getItem('orbit_auto_read');
+    return v === null ? true : v === '1';
+  } catch (e) { return true; }
+}
+
+function persistAutoRead(v) {
+  try { localStorage.setItem('orbit_auto_read', v ? '1' : '0'); } catch (e) {}
+}
+
+var autoRead = readAutoRead();
+if (autoReadBtn) {
+  autoReadBtn.classList.toggle('on', autoRead);
+  autoReadBtn.addEventListener('click', function() {
+    autoRead = !autoRead;
+    persistAutoRead(autoRead);
+    autoReadBtn.classList.toggle('on', autoRead);
+    if (!autoRead) {
+      if (typeof stopAll === 'function') stopAll();
+      if (activeSpeakBtn) { activeSpeakBtn.classList.remove('active'); activeSpeakBtn = null; }
+      if (window.state === 'speaking') setState('idle');
+    }
+  });
+}
 
 var isEditable = function(t) {
   if (t && t.nodeType === 3) t = t.parentNode;
@@ -102,7 +130,75 @@ function renderHistory() {
   });
 }
 
+function attachAiActions(msgEl, rawText) {
+  var bar = msgEl.querySelector('.msg-actions');
+  if (bar) bar.remove();
+  bar = document.createElement('div');
+  bar.className = 'msg-actions';
+
+  var copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.className = 'act-btn';
+  copyBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Copiar</span>';
+  copyBtn.addEventListener('click', function() {
+    if (typeof copyText === 'function') {
+      copyText(rawText).then(function() {
+        var sp = copyBtn.querySelector('span');
+        if (sp) sp.textContent = 'Copiado';
+        setTimeout(function() { if (sp) sp.textContent = 'Copiar'; }, 1500);
+      });
+    }
+  });
+
+  var speakBtn = document.createElement('button');
+  speakBtn.type = 'button';
+  speakBtn.className = 'act-btn';
+  var setBtnLabel = function(playing) {
+    speakBtn.classList.toggle('active', playing);
+    speakBtn.innerHTML = playing
+      ? '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span>Detener</span>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg><span>Escuchar</span>';
+  };
+  setBtnLabel(false);
+
+  speakBtn.addEventListener('click', async function() {
+    var wasActive = activeSpeakBtn === speakBtn;
+    if (typeof stopAll === 'function') stopAll();
+    if (activeSpeakBtn && activeSpeakBtn !== speakBtn) {
+      activeSpeakBtn.classList.remove('active');
+      var oldSp = activeSpeakBtn.querySelector('span');
+      if (oldSp) oldSp.textContent = 'Escuchar';
+    }
+    if (wasActive) {
+      activeSpeakBtn = null;
+      setBtnLabel(false);
+      setState('idle');
+      return;
+    }
+    var id = ++runId;
+    activeSpeakBtn = speakBtn;
+    setBtnLabel(true);
+    setState('speaking');
+    try {
+      await speak(rawText, id, function() {
+        if (id === runId) setState('speaking');
+      }, typeof setMood === 'function' ? setMood : null);
+    } catch (e) {}
+    if (activeSpeakBtn === speakBtn) {
+      activeSpeakBtn = null;
+      setBtnLabel(false);
+    }
+    if (id === runId) setState('idle');
+  });
+
+  bar.appendChild(copyBtn);
+  bar.appendChild(speakBtn);
+  msgEl.appendChild(bar);
+}
+
 function newChat() {
+  if (typeof stopAll === 'function') stopAll();
+  if (activeSpeakBtn) { activeSpeakBtn.classList.remove('active'); activeSpeakBtn = null; }
   document.body.classList.remove('chat');
   messagesEl.innerHTML = '';
   currentSessionIndex = -1;
@@ -110,6 +206,7 @@ function newChat() {
   textInput.style.height = 'auto';
   sendBtn.disabled = true;
   if (typeof resetModelSession === 'function') resetModelSession();
+  if (typeof setActiveModel === 'function') setActiveModel('chat');
   if (historyPanel) historyPanel.classList.remove('open');
   if (typeof setState === 'function') setState('idle');
 }
@@ -127,6 +224,7 @@ function loadChat(index) {
     if (msg.role === 'ai') b.innerHTML = md(msg.content);
     else b.textContent = msg.content;
     m.appendChild(b);
+    if (msg.role === 'ai') attachAiActions(m, msg.content);
     messagesEl.appendChild(m);
   });
   scrollDown();
@@ -305,6 +403,7 @@ function submitText() {
 
 async function runPipeline(text) {
   if (typeof stopAll === 'function') stopAll();
+  if (activeSpeakBtn) { activeSpeakBtn.classList.remove('active'); activeSpeakBtn = null; }
   var id = ++runId;
 
   if (currentSessionIndex === -1) {
@@ -318,6 +417,7 @@ async function runPipeline(text) {
 
   addMessage('user', text);
   var aiBody = addMessage('ai');
+  var aiMsg = aiBody.parentElement;
   showDots(aiBody);
   setState('thinking');
 
@@ -329,6 +429,7 @@ async function runPipeline(text) {
     revealed = true;
     if (id !== runId) aiBody.innerHTML = md(reply);
     else typeInto(aiBody, reply);
+    attachAiActions(aiMsg, reply);
     currentChat.messages.push({ role: 'ai', content: reply });
     saveHistory();
   };
@@ -337,7 +438,15 @@ async function runPipeline(text) {
     var reply = await callAI(text);
     if (id !== runId) return;
     if (!reply) { aiBody.textContent = 'No recibí respuesta.'; return setState('idle'); }
-    fallback = setTimeout(function() { reveal(reply); }, 3000);
+
+    if (!autoRead) {
+      reveal(reply);
+      if (typeof setMood === 'function' && typeof moodOf === 'function') setMood(moodOf(reply) || 'neutral', 1600);
+      setState('idle');
+      return;
+    }
+
+    fallback = setTimeout(function() { reveal(reply); }, 1200);
     await speak(reply, id, function() {
       if (id !== runId) return;
       clearTimeout(fallback);
@@ -356,7 +465,7 @@ async function runPipeline(text) {
 }
 
 function addMessage(role, text) {
-  if (!messagesEl) return { innerHTML: '', closest: function() { return null; } };
+  if (!messagesEl) return { innerHTML: '', parentElement: null, closest: function() { return null; } };
   document.body.classList.add('chat');
   var m = document.createElement('div');
   m.className = 'msg ' + role;
@@ -375,7 +484,7 @@ function showDots(body) { body.innerHTML = '<span class="dots"><span></span><spa
 function typeInto(body, text) {
   clearInterval(typeTimer);
   var chars = Array.from(text);
-  var step = Math.max(2, Math.round(chars.length / 120));
+  var step = chars.length > 1500 ? Math.max(8, Math.round(chars.length / 55)) : Math.max(2, Math.round(chars.length / 90));
   var i = 0;
   finishType = function() {
     clearInterval(typeTimer);
