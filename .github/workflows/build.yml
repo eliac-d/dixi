@@ -54,6 +54,16 @@ jobs:
         run: |
           sed -i '/android {/a \    signingConfigs {\n        debug {\n            storeFile file(System.getProperty("user.home") + "/.android/debug.keystore")\n            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }\n    }' android/app/build.gradle
 
+      - name: Force androidx.browser Version
+        run: |
+          echo "
+          configurations.all {
+              resolutionStrategy {
+                  force 'androidx.browser:browser:1.8.0'
+              }
+          }
+          " >> android/app/build.gradle
+
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
 
