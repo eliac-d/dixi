@@ -57,7 +57,7 @@ function resetModelSession() {
 }
 
 var CONFIG = {
-  API_KEY: 'dix_hd9b9m2orplb',
+  get API_KEY() { return localStorage.getItem('orbit_api_key') || ''; },
   API_BASE: 'https://dixhub.one/v1',
   LANG: 'es-ES',
   TTS_VOICE: readVoice(),
