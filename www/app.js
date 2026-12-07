@@ -31,6 +31,23 @@ var newChatBtn = document.getElementById('newChatBtn');
 var closeHistory = document.getElementById('closeHistory');
 var charEl = document.getElementById('char');
 var autoReadBtn = document.getElementById('autoReadBtn');
+var profileBtn = document.getElementById('profileBtn');
+var logoutBtn = document.getElementById('logoutBtn');
+
+if (profileBtn) {
+  profileBtn.addEventListener('click', function() {
+    window.location.href = 'profile.html';
+  });
+}
+
+if (logoutBtn) {
+  logoutBtn.addEventListener('click', function() {
+    if (confirm('¿Estás seguro de que quieres cerrar sesión?')) {
+      localStorage.removeItem('orbit_api_key');
+      window.location.href = 'login.html';
+    }
+  });
+}
 
 function readAutoRead() {
   try {
