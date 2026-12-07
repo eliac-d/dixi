@@ -1,154 +1,63 @@
-package com.tuapp.asistente;
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
-import android.content.ComponentName;
-import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
-import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.os.RemoteException;
-import android.speech.RecognitionListener;
-import android.speech.RecognitionService;
-import android.speech.SpeechRecognizer;
-import java.util.List;
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
-public class AssistantRecognitionService extends RecognitionService {
-    private final Handler main = new Handler(Looper.getMainLooper());
-    private SpeechRecognizer delegate;
-    private Callback activeCallback;
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@style/AppTheme">
 
-    private ComponentName findSystemRecognizer() {
-        PackageManager pm = getPackageManager();
-        List<ResolveInfo> list = pm.queryIntentServices(new Intent(RecognitionService.SERVICE_INTERFACE), 0);
-        if (list == null) return null;
-        String self = getPackageName();
-        ComponentName fallback = null;
-        for (ResolveInfo info : list) {
-            if (info.serviceInfo == null) continue;
-            String pkg = info.serviceInfo.packageName;
-            if (self.equals(pkg)) continue;
-            ComponentName cn = new ComponentName(pkg, info.serviceInfo.name);
-            if ("com.google.android.googlequicksearchbox".equals(pkg) || "com.google.android.as".equals(pkg)) {
-                return cn;
-            }
-            if (fallback == null) fallback = cn;
-        }
-        return fallback;
-    }
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
-    private void ensureDelegate() {
-        if (delegate != null) return;
-        ComponentName cn = findSystemRecognizer();
-        delegate = cn != null ? SpeechRecognizer.createSpeechRecognizer(this, cn) : SpeechRecognizer.createSpeechRecognizer(this);
-        delegate.setRecognitionListener(new RecognitionListener() {
-            @Override
-            public void onReadyForSpeech(Bundle params) {
-                if (activeCallback == null) return;
-                try { activeCallback.readyForSpeech(params); } catch (RemoteException ignored) {}
-            }
+        <service
+            android:name=".AssistantVoiceInteractionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/interaction_service" />
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+        </service>
 
-            @Override
-            public void onBeginningOfSpeech() {
-                if (activeCallback == null) return;
-                try { activeCallback.beginningOfSpeech(); } catch (RemoteException ignored) {}
-            }
-
-            @Override
-            public void onRmsChanged(float rmsdB) {
-                if (activeCallback == null) return;
-                try { activeCallback.rmsChanged(rmsdB); } catch (RemoteException ignored) {}
-            }
-
-            @Override
-            public void onBufferReceived(byte[] buffer) {
-                if (activeCallback == null) return;
-                try { activeCallback.bufferReceived(buffer); } catch (RemoteException ignored) {}
-            }
-
-            @Override
-            public void onEndOfSpeech() {
-                if (activeCallback == null) return;
-                try { activeCallback.endOfSpeech(); } catch (RemoteException ignored) {}
-            }
-
-            @Override
-            public void onError(int error) {
-                if (activeCallback == null) return;
-                try { activeCallback.error(error); } catch (RemoteException ignored) {}
-            }
-
-            @Override
-            public void onResults(Bundle results) {
-                if (activeCallback == null) return;
-                try { activeCallback.results(results); } catch (RemoteException ignored) {}
-            }
-
-            @Override
-            public void onPartialResults(Bundle partialResults) {
-                if (activeCallback == null) return;
-                try { activeCallback.partialResults(partialResults); } catch (RemoteException ignored) {}
-            }
-
-            @Override
-            public void onEvent(int eventType, Bundle params) {}
-        });
-    }
-
-    @Override
-    protected void onStartListening(final Intent recognizerIntent, final Callback listener) {
-        main.post(new Runnable() {
-            @Override
-            public void run() {
-                activeCallback = listener;
-                ensureDelegate();
-                try {
-                    delegate.startListening(recognizerIntent);
-                } catch (Throwable t) {
-                    if (activeCallback != null) {
-                        try { activeCallback.error(SpeechRecognizer.ERROR_CLIENT); } catch (RemoteException ignored) {}
-                    }
-                }
-            }
-        });
-    }
-
-    @Override
-    protected void onStopListening(final Callback listener) {
-        main.post(new Runnable() {
-            @Override
-            public void run() {
-                if (delegate != null) {
-                    try { delegate.stopListening(); } catch (Throwable ignored) {}
-                }
-            }
-        });
-    }
-
-    @Override
-    protected void onCancel(final Callback listener) {
-        main.post(new Runnable() {
-            @Override
-            public void run() {
-                if (delegate != null) {
-                    try { delegate.cancel(); } catch (Throwable ignored) {}
-                }
-                activeCallback = null;
-            }
-        });
-    }
-
-    @Override
-    public void onDestroy() {
-        main.post(new Runnable() {
-            @Override
-            public void run() {
-                if (delegate != null) {
-                    try { delegate.destroy(); } catch (Throwable ignored) {}
-                    delegate = null;
-                }
-            }
-        });
-        super.onDestroy();
-    }
-}
+        <service
+            android:name=".SessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionSessionService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>
