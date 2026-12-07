@@ -32,26 +32,55 @@ body{
   display:flex;
   justify-content:space-between;
   align-items:center;
-  padding:calc(10px + env(safe-area-inset-top, 0px)) 20px 10px 20px;
+  padding:calc(10px + env(safe-area-inset-top, 0px)) 16px 10px 16px;
   z-index:100;
   transform:translate3d(0,var(--vt),0);
 }
-.icon-btn{background:transparent;border:none;color:#fff;cursor:pointer;padding:8px}
-.icon-btn svg{width:24px;height:24px}
+.top-left,.top-right{display:flex;align-items:center;gap:8px}
+.icon-btn{
+  background:transparent;
+  border:none;
+  color:#fff;
+  cursor:pointer;
+  padding:8px;
+  border-radius:50%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  transition:background-color .15s,color .15s,opacity .15s,transform .15s;
+}
+.icon-btn:active{transform:scale(.92)}
+.icon-btn svg{width:22px;height:22px}
 
-.model-wrap{position:relative;display:flex;align-items:center;justify-content:center}
+.auto-read{
+  width:36px;
+  height:36px;
+  padding:0;
+  border:1px solid var(--line);
+  background:var(--surface);
+  color:var(--muted);
+  opacity:.65;
+}
+.auto-read.on{
+  background:#fff;
+  border-color:#fff;
+  color:#000;
+  opacity:1;
+}
+
+.model-wrap{position:relative;display:flex;align-items:center}
 .model-pill{
   display:flex;
   align-items:center;
   gap:6px;
   height:34px;
-  padding:0 14px;
+  padding:0 13px;
   border-radius:17px;
   border:1px solid var(--line);
   background:var(--surface);
   color:var(--text);
   font:inherit;
-  font-size:.84rem;
+  font-size:.82rem;
   font-weight:500;
   cursor:pointer;
   transition:background-color .15s,border-color .15s,transform .15s;
@@ -62,7 +91,7 @@ body{
 .model-menu{
   position:absolute;
   top:calc(100% + 8px);
-  left:50%;
+  left:0;
   width:248px;
   background:var(--surface);
   border:1px solid var(--line);
@@ -70,13 +99,13 @@ body{
   padding:6px;
   box-shadow:0 16px 40px rgba(0,0,0,.6);
   opacity:0;
-  transform:translate3d(-50%,-6px,0) scale(.97);
-  transform-origin:top center;
+  transform:translate3d(0,-6px,0) scale(.97);
+  transform-origin:top left;
   pointer-events:none;
   transition:opacity .18s,transform .18s;
   z-index:120;
 }
-.model-menu.open{opacity:1;transform:translate3d(-50%,0,0) scale(1);pointer-events:auto}
+.model-menu.open{opacity:1;transform:translate3d(0,0,0) scale(1);pointer-events:auto}
 .model-opt{
   width:100%;
   display:flex;
@@ -112,7 +141,7 @@ body{
   justify-content:center;
   text-align:center;
   z-index:10;
-  padding-top:calc(40px + env(safe-area-inset-top, 0px));
+  padding-top:calc(52px + env(safe-area-inset-top, 0px));
   background:transparent;
   pointer-events:none;
   transform:translate3d(0,var(--vt),0);
@@ -120,7 +149,7 @@ body{
   contain:layout style;
 }
 body.chat .stage{
-  transform:translate3d(0,calc(var(--vt) - 9vh),0);
+  transform:translate3d(0,calc(var(--vt) - 1vh),0);
 }
 body.chat .hello,
 body.chat .sub,
@@ -153,14 +182,34 @@ body.chat .status{
 body.chat .messages{
   opacity:1;
   pointer-events:auto;
-  padding-top:190px;
+  padding-top:calc(205px + env(safe-area-inset-top, 0px));
 }
 .messages::-webkit-scrollbar{width:6px}
 .messages::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
 .msg{display:flex;width:100%}
 .msg.user{justify-content:flex-end}
 .msg.user .body{background:var(--surface-2);border:1px solid var(--line);padding:10px 16px;border-radius:20px 20px 6px 20px;max-width:82%;white-space:pre-wrap}
+.msg.ai{flex-direction:column;align-items:flex-start}
 .msg.ai .body{max-width:100%;min-width:0;padding:2px 0;width:100%}
+.msg-actions{display:flex;align-items:center;gap:6px;margin-top:8px}
+.act-btn{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  height:28px;
+  padding:0 10px;
+  border-radius:14px;
+  border:1px solid var(--line);
+  background:var(--surface);
+  color:var(--muted);
+  font:inherit;
+  font-size:.76rem;
+  cursor:pointer;
+  transition:background-color .15s,color .15s,border-color .15s,transform .15s;
+}
+.act-btn:active{transform:scale(.94)}
+.act-btn.active{background:#fff;border-color:#fff;color:#000}
+.act-btn svg{width:13px;height:13px;flex-shrink:0}
 .body{font-size:1rem;line-height:1.65;word-break:break-word;text-align:left}
 .body p{margin:0 0 .8em}
 .body p:last-child,.body ul:last-child,.body ol:last-child,.body .tbl:last-child,.body .code:last-child{margin-bottom:0}
@@ -350,7 +399,7 @@ body.chat .messages{
   contain:layout style;
 }
 body.chat .char{
-  transform:scale(.65) translate3d(0,-14px,0);
+  transform:scale(.62) translate3d(0,0,0);
 }
 .char.spinning .lean{
   animation:hopSpin .65s cubic-bezier(.34,1.56,.64,1);
