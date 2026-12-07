@@ -1,10 +1,12 @@
 package com.tuapp.asistente;
 
 import android.Manifest;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -12,6 +14,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.service.voice.VoiceInteractionSession;
 import android.speech.RecognitionListener;
+import android.speech.RecognitionService;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
@@ -29,6 +32,7 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 
 public class OrbitSession extends VoiceInteractionSession {
@@ -57,6 +61,25 @@ public class OrbitSession extends VoiceInteractionSession {
                 if (webView != null) webView.evaluateJavascript(script, null);
             }
         });
+    }
+
+    private ComponentName findGoogleRecognizer() {
+        PackageManager pm = getContext().getPackageManager();
+        List<ResolveInfo> list = pm.queryIntentServices(new Intent(RecognitionService.SERVICE_INTERFACE), 0);
+        if (list == null) return null;
+        String self = getContext().getPackageName();
+        ComponentName fallback = null;
+        for (ResolveInfo info : list) {
+            if (info.serviceInfo == null) continue;
+            String pkg = info.serviceInfo.packageName;
+            if (self.equals(pkg)) continue;
+            ComponentName cn = new ComponentName(pkg, info.serviceInfo.name);
+            if ("com.google.android.googlequicksearchbox".equals(pkg) || "com.google.android.as".equals(pkg)) {
+                return cn;
+            }
+            if (fallback == null) fallback = cn;
+        }
+        return fallback;
     }
 
     @Override
@@ -130,10 +153,17 @@ public class OrbitSession extends VoiceInteractionSession {
 
         rootLayout.addView(webView);
 
-        if (SpeechRecognizer.isRecognitionAvailable(getContext())) {
-            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
-            setupSpeechRecognizer();
+        ComponentName rec = findGoogleRecognizer();
+        try {
+            if (rec != null) {
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(getContext(), rec);
+            } else if (SpeechRecognizer.isRecognitionAvailable(getContext())) {
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
+            }
+        } catch (Throwable t) {
+            speechRecognizer = null;
         }
+        if (speechRecognizer != null) setupSpeechRecognizer();
 
         tts = new TextToSpeech(getContext(), new TextToSpeech.OnInitListener() {
             @Override
@@ -200,10 +230,15 @@ public class OrbitSession extends VoiceInteractionSession {
 
     private void startListeningInternal() {
         if (speechRecognizer == null) {
-            js("window.onMicError && window.onMicError(12)");
+            js("window.onMicError && window.onMicError(4)");
             return;
         }
-        if (getContext().checkCallingOrSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        if (getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            try {
+                Intent i = new Intent(getContext(), MainActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(i);
+            } catch (Throwable ignored) {}
             js("window.onMicError && window.onMicError(9)");
             return;
         }
@@ -215,7 +250,6 @@ public class OrbitSession extends VoiceInteractionSession {
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES");
         intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-        intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getContext().getPackageName());
         try { speechRecognizer.cancel(); } catch (Throwable ignored) {}
         try {
             speechRecognizer.startListening(intent);
