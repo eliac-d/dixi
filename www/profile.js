@@ -41,7 +41,7 @@ document.addEventListener('DOMContentLoaded', function() {
     reader.readAsDataURL(file);
   });
 
-  fetch('https://dixhub.one/v1/me', {
+  fetch('https://dixhub.one/v1/user/me', {
     method: 'GET',
     headers: { 'x-api-key': apiKey }
   })
@@ -50,9 +50,9 @@ document.addEventListener('DOMContentLoaded', function() {
     if (json.success && json.data) {
       var data = json.data;
       
-      document.getElementById('profileName').textContent = data.username;
-      document.getElementById('profileEmail').textContent = data.email;
-      updateInitials(data.username);
+      document.getElementById('profileName').textContent = data.username || 'Usuario';
+      document.getElementById('profileEmail').textContent = data.email || 'Sin correo';
+      updateInitials(data.username || 'U');
 
       var limit = data.dailyLimit || 100;
       var used = data.usedToday || 0;
@@ -64,7 +64,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
       var percentage = (used / limit) * 100;
       if (percentage > 100) percentage = 100;
-      document.getElementById('usageBar').style.width = percentage + '%';
+      document.getElementById('stat-bar-fill').style.width = percentage + '%';
     } else {
       document.getElementById('profileName').textContent = 'Error de sesión';
       document.getElementById('profileEmail').textContent = 'Vuelve a iniciar sesión';
