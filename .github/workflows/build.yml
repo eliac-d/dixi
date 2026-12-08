@@ -67,7 +67,7 @@ jobs:
           
           cp android-patch/res/xml/interaction_service.xml android/app/src/main/res/xml/interaction_service.xml
           cp android-patch/res/layout/floating_bubble.xml android/app/src/main/res/layout/floating_bubble.xml
-          cp android-patch/res/drawable/orbit_bubble.png android/app/src/main/res/drawable/orbit_bubble.png
+          cp assets/icon.png android/app/src/main/res/drawable/orbit_bubble.png
           
           cp android-patch/java/com/tuapp/asistente/AssistantVoiceInteractionService.java android/app/src/main/java/com/tuapp/asistente/
           cp android-patch/java/com/tuapp/asistente/SessionService.java android/app/src/main/java/com/tuapp/asistente/
