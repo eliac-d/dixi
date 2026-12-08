@@ -34,6 +34,74 @@ var autoReadBtn = document.getElementById('autoReadBtn');
 var profileBtn = document.getElementById('profileBtn');
 var logoutBtn = document.getElementById('logoutBtn');
 
+function haltMediaAndSpeech() {
+  if (typeof stopAll === 'function') stopAll();
+  if (previewAudio) {
+    try { previewAudio.pause(); } catch (e) {}
+    previewAudio = null;
+  }
+  if (TextToSpeech && typeof TextToSpeech.stop === 'function') {
+    try { TextToSpeech.stop(); } catch (e) {}
+  }
+  if (activeSpeakBtn) {
+    activeSpeakBtn.classList.remove('active');
+    activeSpeakBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg><span>Escuchar</span>';
+    activeSpeakBtn = null;
+  }
+  if (window.state === 'speaking') setState('idle');
+}
+
+function setupMediaSession() {
+  if (!('mediaSession' in navigator)) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: 'Orbit',
+      artist: 'DixHub'
+    });
+    navigator.mediaSession.setActionHandler('pause', function() {
+      haltMediaAndSpeech();
+    });
+    navigator.mediaSession.setActionHandler('stop', function() {
+      haltMediaAndSpeech();
+    });
+  } catch (e) {}
+}
+
+if (App && typeof App.addListener === 'function') {
+  App.addListener('backButton', function() {
+    if (menu && menu.classList.contains('open')) {
+      menu.classList.remove('open');
+      return;
+    }
+    if (historyPanel && historyPanel.classList.contains('open')) {
+      historyPanel.classList.remove('open');
+      return;
+    }
+    if (document.body.classList.contains('chat')) {
+      newChat();
+      return;
+    }
+    haltMediaAndSpeech();
+    if (typeof App.exitApp === 'function') {
+      App.exitApp();
+    }
+  });
+
+  App.addListener('appStateChange', function(info) {
+    if (info && info.isActive === false) {
+      haltMediaAndSpeech();
+      if (isDictating) {
+        try { if (SpeechRecognition && SpeechRecognition.stop) SpeechRecognition.stop(); } catch (e) {}
+        isDictating = false;
+        if (micBtn) micBtn.classList.remove('on');
+        if (window.state === 'listening') setState('idle');
+      }
+    } else if (info && info.isActive === true && window.state === 'idle') {
+      refreshHistory();
+    }
+  });
+}
+
 if (profileBtn) {
   profileBtn.addEventListener('click', function() {
     window.location.href = 'profile.html';
@@ -43,8 +111,9 @@ if (profileBtn) {
 if (logoutBtn) {
   logoutBtn.addEventListener('click', function() {
     if (confirm('¿Estás seguro de que quieres cerrar sesión?')) {
+      haltMediaAndSpeech();
       localStorage.removeItem('orbit_api_key');
-      window.location.href = 'login.html';
+      window.location.replace('login.html');
     }
   });
 }
@@ -68,9 +137,7 @@ if (autoReadBtn) {
     persistAutoRead(autoRead);
     autoReadBtn.classList.toggle('on', autoRead);
     if (!autoRead) {
-      if (typeof stopAll === 'function') stopAll();
-      if (activeSpeakBtn) { activeSpeakBtn.classList.remove('active'); activeSpeakBtn = null; }
-      if (window.state === 'speaking') setState('idle');
+      haltMediaAndSpeech();
     }
   });
 }
@@ -128,8 +195,14 @@ function refreshHistory() {
 }
 
 document.addEventListener('visibilitychange', function() {
-  if (document.visibilityState === 'visible' && window.state === 'idle') refreshHistory();
+  if (document.visibilityState === 'hidden') {
+    haltMediaAndSpeech();
+  } else if (document.visibilityState === 'visible' && window.state === 'idle') {
+    refreshHistory();
+  }
 });
+
+window.addEventListener('pagehide', haltMediaAndSpeech);
 
 function renderHistory() {
   if (!historyList) return;
@@ -180,22 +253,13 @@ function attachAiActions(msgEl, rawText) {
 
   speakBtn.addEventListener('click', async function() {
     var wasActive = activeSpeakBtn === speakBtn;
-    if (typeof stopAll === 'function') stopAll();
-    if (activeSpeakBtn && activeSpeakBtn !== speakBtn) {
-      activeSpeakBtn.classList.remove('active');
-      var oldSp = activeSpeakBtn.querySelector('span');
-      if (oldSp) oldSp.textContent = 'Escuchar';
-    }
-    if (wasActive) {
-      activeSpeakBtn = null;
-      setBtnLabel(false);
-      setState('idle');
-      return;
-    }
+    haltMediaAndSpeech();
+    if (wasActive) return;
     var id = ++runId;
     activeSpeakBtn = speakBtn;
     setBtnLabel(true);
     setState('speaking');
+    setupMediaSession();
     try {
       await speak(rawText, id, function() {
         if (id === runId) setState('speaking');
@@ -214,8 +278,7 @@ function attachAiActions(msgEl, rawText) {
 }
 
 function newChat() {
-  if (typeof stopAll === 'function') stopAll();
-  if (activeSpeakBtn) { activeSpeakBtn.classList.remove('active'); activeSpeakBtn = null; }
+  haltMediaAndSpeech();
   document.body.classList.remove('chat');
   messagesEl.innerHTML = '';
   currentSessionIndex = -1;
@@ -378,7 +441,7 @@ async function toggleDictation() {
     isDictating = false;
     if (micBtn) micBtn.classList.remove('on');
     if (window.state === 'listening') setState('idle');
-    showError('Micrófono: ' + ((e && (e.message || e.errorMessage)) || 'no disponible'));
+    showError('Micrófono no disponible.');
   }
 }
 
@@ -419,8 +482,7 @@ function submitText() {
 }
 
 async function runPipeline(text) {
-  if (typeof stopAll === 'function') stopAll();
-  if (activeSpeakBtn) { activeSpeakBtn.classList.remove('active'); activeSpeakBtn = null; }
+  haltMediaAndSpeech();
   var id = ++runId;
 
   if (currentSessionIndex === -1) {
@@ -463,6 +525,7 @@ async function runPipeline(text) {
       return;
     }
 
+    setupMediaSession();
     fallback = setTimeout(function() { reveal(reply); }, 1200);
     await speak(reply, id, function() {
       if (id !== runId) return;
@@ -546,7 +609,7 @@ function setActiveVoice(v) {
 
 async function previewVoice(voice, btn) {
   if (typeof unlockAudio === 'function') unlockAudio();
-  if (typeof stopAll === 'function') stopAll();
+  haltMediaAndSpeech();
   setState('idle'); window.previewing = true; btn.classList.add('loading');
   try {
     var sample = 'Hola, esta es mi voz.';
