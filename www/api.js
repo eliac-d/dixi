@@ -261,7 +261,7 @@ if (document.readyState === 'loading') {
 async function fetchTTS(text, voice, signal) {
   var ctrl = new AbortController();
   var timer = setTimeout(function() { ctrl.abort(); }, 15000);
-  signal.addEventListener('abort', function() { ctrl.abort(); });
+  if (signal) signal.addEventListener('abort', function() { ctrl.abort(); });
   try {
     var res = await fetch(CONFIG.API_BASE + '/tts?text=' + encodeURIComponent(text) + '&t=' + voice, { headers: { 'x-api-key': CONFIG.API_KEY }, signal: ctrl.signal });
     if (!res.ok) throw new Error('TTS HTTP ' + res.status);
