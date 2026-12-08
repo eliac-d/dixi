@@ -16,6 +16,7 @@ var AppLauncher = CapacitorPlugins.AppLauncher;
 var App = CapacitorPlugins.App;
 var TextToSpeech = CapacitorPlugins.TextToSpeech;
 var FloatingBubble = CapacitorPlugins.FloatingBubble;
+var InstalledApps = CapacitorPlugins.InstalledApps;
 var AndroidBridge = window.AndroidBridge || null;
 
 var statusEl = document.getElementById('status');
@@ -38,6 +39,8 @@ var profileBtn = document.getElementById('profileBtn');
 var logoutBtn = document.getElementById('logoutBtn');
 
 var APP_MAP = {
+  'x': 'com.twitter.android',
+  'twitter': 'com.twitter.android',
   'whatsapp': 'com.whatsapp',
   'facebook': 'com.facebook.katana',
   'instagram': 'com.instagram.android',
@@ -45,26 +48,14 @@ var APP_MAP = {
   'tiktok': 'com.zhiliaoapp.musically',
   'spotify': 'com.spotify.music',
   'telegram': 'org.telegram.messenger',
-  'twitter': 'com.twitter.android',
-  'x': 'com.twitter.android',
   'gmail': 'com.google.android.gm',
   'maps': 'com.google.android.apps.maps',
-  'google maps': 'com.google.android.apps.maps',
   'calendario': 'com.google.android.calendar',
   'reloj': 'com.google.android.deskclock',
   'calculadora': 'com.google.android.calculator',
-  'camara': 'com.android.camera',
-  'cámara': 'com.android.camera',
-  'galeria': 'com.android.gallery3d',
-  'galería': 'com.android.gallery3d',
   'ajustes': 'com.android.settings',
   'configuracion': 'com.android.settings',
-  'configuración': 'com.android.settings',
-  'play store': 'com.android.vending',
-  'netflix': 'com.netflix.mediaclient',
-  'uber': 'com.ubercab',
-  'waze': 'com.waze',
-  'amazon': 'com.amazon.mShop.android.shopping'
+  'play store': 'com.android.vending'
 };
 
 var NOT_FOUND_MESSAGES = [
@@ -75,40 +66,120 @@ var NOT_FOUND_MESSAGES = [
   "No logré abrir {app}. Verifica si está instalada o si el nombre está bien escrito."
 ];
 
+function normalizeText(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+}
+
+async function loadInstalledApps() {
+  if (!InstalledApps) return;
+  try {
+    var result = await InstalledApps.getInstalledApps({ includeSystemApps: false });
+    var apps = (result && result.apps) || [];
+    var simplified = apps.map(function(a) {
+      return {
+        packageName: a.packageName,
+        appName: a.appName || a.name || ''
+      };
+    });
+    localStorage.setItem('orbit_installed_apps', JSON.stringify(simplified));
+    localStorage.setItem('orbit_installed_apps_ts', Date.now().toString());
+  } catch (e) {}
+}
+
+function getInstalledAppsCache() {
+  try {
+    var raw = localStorage.getItem('orbit_installed_apps');
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) { return []; }
+}
+
+function getLearnedAliases() {
+  try {
+    var raw = localStorage.getItem('orbit_app_aliases');
+    return raw ? JSON.parse(raw) : {};
+  } catch (e) { return {}; }
+}
+
+function saveLearnedAlias(spokenName, packageName) {
+  try {
+    var aliases = getLearnedAliases();
+    aliases[normalizeText(spokenName)] = packageName;
+    localStorage.setItem('orbit_app_aliases', JSON.stringify(aliases));
+  } catch (e) {}
+}
+
+function findAppByCommand(text) {
+  var match = text.match(/(?:abre|abrir|inicia|ejecuta|lanza|abreme|abrime)\s+(?:la\s+(?:app|aplicaci[oó]n)\s+de\s+|el\s+|la\s+)?(.+)/i);
+  if (!match) return null;
+
+  var query = match[1].trim();
+  var nQuery = normalizeText(query);
+
+  if (query.indexOf('.') > 0 && query.indexOf(' ') === -1) {
+    return { packageName: query, appName: query, exact: true };
+  }
+
+  var aliases = getLearnedAliases();
+  if (aliases[nQuery]) {
+    return { packageName: aliases[nQuery], appName: query, exact: true, learned: true };
+  }
+
+  var apps = getInstalledAppsCache();
+  if (apps.length > 0) {
+    var found = apps.find(function(a) {
+      var n = normalizeText(a.appName);
+      return n === nQuery || n.indexOf(nQuery) !== -1 || nQuery.indexOf(n) !== -1;
+    });
+    if (found) return { packageName: found.packageName, appName: found.appName, exact: true };
+  }
+
+  if (APP_MAP[nQuery]) {
+    return { packageName: APP_MAP[nQuery], appName: query, exact: true, fallback: true };
+  }
+
+  return null;
+}
+
 async function tryOpenApp(text) {
-  var match = text.match(/(?:abre|abrir|inicia|ejecuta|lanza)\s+(?:la\s+(?:app|aplicación)\s+de\s+|)?(.+)/i);
-  if (!match) return false;
-  
-  var appName = match[1].trim().toLowerCase();
-  var packageName = APP_MAP[appName];
-  
-  if (!packageName) return false;
+  if (!getInstalledAppsCache().length) {
+    await loadInstalledApps();
+  }
+
+  var result = findAppByCommand(text);
+  if (!result) return false;
+
+  addMessage('user', text);
+  if (currentSessionIndex === -1) {
+    chatHistory.push({ title: text.substring(0, 30) + (text.length > 30 ? '...' : ''), messages: [] });
+    currentSessionIndex = chatHistory.length - 1;
+  }
+  var currentChat = chatHistory[currentSessionIndex];
+  currentChat.messages.push({ role: 'user', content: text });
+  saveHistory();
 
   try {
-    var url = 'intent://#Intent;package=' + packageName + ';end';
-    if (AppLauncher) {
-      await AppLauncher.openUrl({ url: url });
-    } else {
-      window.location.href = url;
-    }
+    var url = 'intent:#Intent;package=' + result.packageName + ';action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end';
+    await AppLauncher.openUrl({ url: url });
     
+    saveLearnedAlias(text.replace(/^(?:abre|abrir|inicia|ejecuta|lanza|abreme|abrime)\s+/i, ''), result.packageName);
+
     var aiBody = addMessage('ai');
-    aiBody.textContent = 'Abriendo ' + appName + '...';
+    aiBody.textContent = 'Abriendo ' + result.appName + '...';
     document.body.classList.add('chat');
     scrollDown();
-    
+
     if (FloatingBubble) {
-      await FloatingBubble.showFloatingBubble();
+      try { await FloatingBubble.showFloatingBubble(); } catch(e) {}
     }
     if (App) {
-      await App.minimizeApp();
+      try { await App.minimizeApp(); } catch(e) {}
     }
-    
+
     return true;
   } catch (e) {
     var aiBody = addMessage('ai');
     var randomMsg = NOT_FOUND_MESSAGES[Math.floor(Math.random() * NOT_FOUND_MESSAGES.length)];
-    aiBody.textContent = randomMsg.replace('{app}', appName);
+    aiBody.textContent = randomMsg.replace('{app}', result.appName || result.packageName);
     document.body.classList.add('chat');
     scrollDown();
     return true;
@@ -139,12 +210,8 @@ function setupMediaSession() {
       title: 'Orbit',
       artist: 'DixHub'
     });
-    navigator.mediaSession.setActionHandler('pause', function() {
-      haltMediaAndSpeech();
-    });
-    navigator.mediaSession.setActionHandler('stop', function() {
-      haltMediaAndSpeech();
-    });
+    navigator.mediaSession.setActionHandler('pause', function() { haltMediaAndSpeech(); });
+    navigator.mediaSession.setActionHandler('stop', function() { haltMediaAndSpeech(); });
   } catch (e) {}
 }
 
@@ -165,23 +232,12 @@ function stopDictationOnly() {
 
 if (App && typeof App.addListener === 'function') {
   App.addListener('backButton', function() {
-    if (menu && menu.classList.contains('open')) {
-      menu.classList.remove('open');
-      return;
-    }
-    if (historyPanel && historyPanel.classList.contains('open')) {
-      historyPanel.classList.remove('open');
-      return;
-    }
-    if (document.body.classList.contains('chat')) {
-      newChat();
-      return;
-    }
+    if (menu && menu.classList.contains('open')) { menu.classList.remove('open'); return; }
+    if (historyPanel && historyPanel.classList.contains('open')) { historyPanel.classList.remove('open'); return; }
+    if (document.body.classList.contains('chat')) { newChat(); return; }
     stopDictationOnly();
     haltMediaAndSpeech();
-    if (typeof App.exitApp === 'function') {
-      App.exitApp();
-    }
+    if (typeof App.exitApp === 'function') App.exitApp();
   });
 
   App.addListener('appStateChange', function(info) {
@@ -195,9 +251,7 @@ if (App && typeof App.addListener === 'function') {
 }
 
 if (profileBtn) {
-  profileBtn.addEventListener('click', function() {
-    window.location.href = 'profile.html';
-  });
+  profileBtn.addEventListener('click', function() { window.location.href = 'profile.html'; });
 }
 
 if (logoutBtn) {
@@ -229,9 +283,7 @@ if (autoReadBtn) {
     autoRead = !autoRead;
     persistAutoRead(autoRead);
     autoReadBtn.classList.toggle('on', autoRead);
-    if (!autoRead) {
-      haltMediaAndSpeech();
-    }
+    if (!autoRead) haltMediaAndSpeech();
   });
 }
 
@@ -261,19 +313,14 @@ textInput.addEventListener('input', resizeInput);
 function saveHistory() {
   var json = JSON.stringify(chatHistory);
   localStorage.setItem('orbit_history', json);
-  if (AndroidBridge && AndroidBridge.saveChat) {
-    AndroidBridge.saveChat(json);
-  }
+  if (AndroidBridge && AndroidBridge.saveChat) AndroidBridge.saveChat(json);
   renderHistory();
 }
 
 function loadHistory() {
   var json = '[]';
-  if (AndroidBridge && AndroidBridge.loadChat) {
-    json = AndroidBridge.loadChat();
-  } else {
-    json = localStorage.getItem('orbit_history') || '[]';
-  }
+  if (AndroidBridge && AndroidBridge.loadChat) json = AndroidBridge.loadChat();
+  else json = localStorage.getItem('orbit_history') || '[]';
   chatHistory = JSON.parse(json);
   renderHistory();
 }
@@ -440,9 +487,7 @@ function showError(msg) {
 function finishDictation(myId) {
   if (!isDictating || myId !== dictationId) return;
   stopDictationOnly();
-  if (textInput && textInput.value.trim()) {
-    submitText();
-  }
+  if (textInput && textInput.value.trim()) submitText();
 }
 
 async function toggleDictation() {
@@ -482,9 +527,7 @@ async function toggleDictation() {
         stopDictationOnly();
         showError('No se pudo activar el micrófono.');
       };
-      rec.onend = function() {
-        finishDictation(myId);
-      };
+      rec.onend = function() { finishDictation(myId); };
       rec.start();
     } catch (e) {
       stopDictationOnly();
@@ -523,9 +566,7 @@ async function toggleDictation() {
 
     SpeechRecognition.addListener('listeningState', function(data) {
       if (!isDictating || myId !== dictationId) return;
-      if (data && data.status === 'stopped' && gotPartial) {
-        finishDictation(myId);
-      }
+      if (data && data.status === 'stopped' && gotPartial) finishDictation(myId);
     });
 
     setState('listening');
@@ -744,6 +785,7 @@ document.addEventListener('click', function(e) {
 buildMenu();
 setActiveVoice(CONFIG.TTS_VOICE);
 loadHistory();
+loadInstalledApps();
 
 (function() {
   if (!SpeechRecognition || !SpeechRecognition.checkPermissions) return;
