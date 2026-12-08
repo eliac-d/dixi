@@ -415,15 +415,6 @@ async function toggleDictation() {
   }
 
   try {
-    if (SpeechRecognition.available) {
-      var av = await SpeechRecognition.available();
-      if (myId !== dictationId) return;
-      if (av && av.available === false) {
-        showError('Este dispositivo no tiene reconocimiento de voz.');
-        return;
-      }
-    }
-
     var permission = await SpeechRecognition.requestPermissions();
     if (myId !== dictationId) return;
     var granted = permission && (permission.speechRecognition === 'granted' || permission.status === 'granted');
@@ -440,9 +431,12 @@ async function toggleDictation() {
     if (SpeechRecognition.removeAllListeners) await SpeechRecognition.removeAllListeners();
     if (!isDictating || myId !== dictationId) return;
 
+    var gotPartial = false;
+
     SpeechRecognition.addListener('partialResults', function(data) {
       if (!isDictating || myId !== dictationId) return;
       if (data && data.matches && data.matches.length > 0) {
+        gotPartial = true;
         textInput.value = data.matches[0];
         resizeInput();
       }
@@ -450,24 +444,46 @@ async function toggleDictation() {
 
     SpeechRecognition.addListener('listeningState', function(data) {
       if (!isDictating || myId !== dictationId) return;
-      if (data && data.status === 'stopped') {
+      if (data && data.status === 'stopped' && gotPartial) {
         finishDictation(myId);
       }
     });
 
     setState('listening');
+
+    var preferPopup = /samsung|sm-/i.test(navigator.userAgent || '');
     var result = null;
-    try {
-      result = await SpeechRecognition.start({ language: 'es-ES', maxResults: 5, prompt: 'Habla ahora', partialResults: true, popup: false });
-    } catch (errPopup) {
-      if (!isDictating || myId !== dictationId) return;
-      result = await SpeechRecognition.start({ language: 'es-ES', maxResults: 5, prompt: 'Habla ahora', partialResults: true, popup: true });
+
+    if (!preferPopup) {
+      try {
+        result = await SpeechRecognition.start({
+          language: 'es-ES',
+          maxResults: 5,
+          prompt: 'Habla ahora',
+          partialResults: true,
+          popup: false
+        });
+      } catch (errPopup) {
+        result = null;
+      }
+    }
+
+    if (isDictating && myId === dictationId && (!result || !result.matches || !result.matches.length) && !gotPartial) {
+      result = await SpeechRecognition.start({
+        language: 'es-ES',
+        maxResults: 5,
+        prompt: 'Habla ahora',
+        partialResults: false,
+        popup: true
+      });
     }
 
     if (!isDictating || myId !== dictationId) return;
     if (result && result.matches && result.matches.length > 0) {
       textInput.value = result.matches[0];
       resizeInput();
+      finishDictation(myId);
+    } else if (gotPartial && textInput.value.trim()) {
       finishDictation(myId);
     } else {
       stopDictationOnly();
