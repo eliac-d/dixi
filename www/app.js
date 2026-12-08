@@ -4,6 +4,8 @@ var previewAudio = null;
 var finishType = null;
 var typeTimer = null;
 var isDictating = false;
+var dictationId = 0;
+var activeWebRec = null;
 var chatHistory = [];
 var currentSessionIndex = -1;
 var activeSpeakBtn = null;
@@ -67,6 +69,21 @@ function setupMediaSession() {
   } catch (e) {}
 }
 
+function stopDictationOnly() {
+  dictationId++;
+  isDictating = false;
+  if (micBtn) micBtn.classList.remove('on');
+  if (activeWebRec) {
+    try { activeWebRec.onresult = null; activeWebRec.onerror = null; activeWebRec.onend = null; activeWebRec.stop(); } catch (e) {}
+    activeWebRec = null;
+  }
+  if (SpeechRecognition) {
+    try { if (SpeechRecognition.removeAllListeners) SpeechRecognition.removeAllListeners(); } catch (e) {}
+    try { if (SpeechRecognition.stop) SpeechRecognition.stop(); } catch (e) {}
+  }
+  if (window.state === 'listening') setState('idle');
+}
+
 if (App && typeof App.addListener === 'function') {
   App.addListener('backButton', function() {
     if (menu && menu.classList.contains('open')) {
@@ -81,6 +98,7 @@ if (App && typeof App.addListener === 'function') {
       newChat();
       return;
     }
+    stopDictationOnly();
     haltMediaAndSpeech();
     if (typeof App.exitApp === 'function') {
       App.exitApp();
@@ -89,13 +107,8 @@ if (App && typeof App.addListener === 'function') {
 
   App.addListener('appStateChange', function(info) {
     if (info && info.isActive === false) {
+      stopDictationOnly();
       haltMediaAndSpeech();
-      if (isDictating) {
-        try { if (SpeechRecognition && SpeechRecognition.stop) SpeechRecognition.stop(); } catch (e) {}
-        isDictating = false;
-        if (micBtn) micBtn.classList.remove('on');
-        if (window.state === 'listening') setState('idle');
-      }
     } else if (info && info.isActive === true && window.state === 'idle') {
       refreshHistory();
     }
@@ -111,6 +124,7 @@ if (profileBtn) {
 if (logoutBtn) {
   logoutBtn.addEventListener('click', function() {
     if (confirm('¿Estás seguro de que quieres cerrar sesión?')) {
+      stopDictationOnly();
       haltMediaAndSpeech();
       localStorage.removeItem('orbit_api_key');
       window.location.replace('login.html');
@@ -156,11 +170,14 @@ document.addEventListener('selectionchange', function() {
   if (!isEditable(n)) sel.removeAllRanges();
 });
 
-textInput.addEventListener('input', function() {
-  this.style.height = 'auto';
-  this.style.height = this.scrollHeight + 'px';
-  sendBtn.disabled = !this.value.trim();
-});
+function resizeInput() {
+  if (!textInput) return;
+  textInput.style.height = 'auto';
+  textInput.style.height = textInput.scrollHeight + 'px';
+  if (sendBtn) sendBtn.disabled = !textInput.value.trim();
+}
+
+textInput.addEventListener('input', resizeInput);
 
 function saveHistory() {
   var json = JSON.stringify(chatHistory);
@@ -196,13 +213,17 @@ function refreshHistory() {
 
 document.addEventListener('visibilitychange', function() {
   if (document.visibilityState === 'hidden') {
+    stopDictationOnly();
     haltMediaAndSpeech();
   } else if (document.visibilityState === 'visible' && window.state === 'idle') {
     refreshHistory();
   }
 });
 
-window.addEventListener('pagehide', haltMediaAndSpeech);
+window.addEventListener('pagehide', function() {
+  stopDictationOnly();
+  haltMediaAndSpeech();
+});
 
 function renderHistory() {
   if (!historyList) return;
@@ -278,6 +299,7 @@ function attachAiActions(msgEl, rawText) {
 }
 
 function newChat() {
+  stopDictationOnly();
   haltMediaAndSpeech();
   document.body.classList.remove('chat');
   messagesEl.innerHTML = '';
@@ -336,19 +358,21 @@ function showError(msg) {
   if (typeof setMood === 'function') setMood('sad', 2200);
 }
 
-function finishDictation() {
-  isDictating = false;
-  if (micBtn) micBtn.classList.remove('on');
-  if (window.state === 'listening') setState('idle');
-  if (textInput && textInput.value.trim()) submitText();
+function finishDictation(myId) {
+  if (!isDictating || myId !== dictationId) return;
+  stopDictationOnly();
+  if (textInput && textInput.value.trim()) {
+    submitText();
+  }
 }
 
 async function toggleDictation() {
   if (isDictating) {
-    try { if (SpeechRecognition && SpeechRecognition.stop) await SpeechRecognition.stop(); } catch (e) {}
-    finishDictation();
+    stopDictationOnly();
     return;
   }
+
+  var myId = ++dictationId;
 
   if (!SpeechRecognition) {
     var WebSpeech = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -358,32 +382,33 @@ async function toggleDictation() {
     }
     try {
       var rec = new WebSpeech();
+      activeWebRec = rec;
       rec.lang = 'es-ES';
       rec.interimResults = true;
       rec.maxAlternatives = 1;
       isDictating = true;
       if (micBtn) micBtn.classList.add('on');
       textInput.value = '';
-      if (sendBtn) sendBtn.disabled = true;
+      resizeInput();
       setState('listening');
       rec.onresult = function(ev) {
+        if (!isDictating || myId !== dictationId) return;
         var resText = '';
         for (var i = 0; i < ev.results.length; i++) resText += ev.results[i][0].transcript;
         textInput.value = resText.trim();
-        if (sendBtn) sendBtn.disabled = !textInput.value;
+        resizeInput();
       };
       rec.onerror = function() {
-        isDictating = false;
-        if (micBtn) micBtn.classList.remove('on');
-        if (window.state === 'listening') setState('idle');
+        if (myId !== dictationId) return;
+        stopDictationOnly();
         showError('No se pudo activar el micrófono.');
       };
-      rec.onend = function() { finishDictation(); };
+      rec.onend = function() {
+        finishDictation(myId);
+      };
       rec.start();
     } catch (e) {
-      isDictating = false;
-      if (micBtn) micBtn.classList.remove('on');
-      setState('idle');
+      stopDictationOnly();
       showError('Micrófono no disponible.');
     }
     return;
@@ -392,6 +417,7 @@ async function toggleDictation() {
   try {
     if (SpeechRecognition.available) {
       var av = await SpeechRecognition.available();
+      if (myId !== dictationId) return;
       if (av && av.available === false) {
         showError('Este dispositivo no tiene reconocimiento de voz.');
         return;
@@ -399,6 +425,7 @@ async function toggleDictation() {
     }
 
     var permission = await SpeechRecognition.requestPermissions();
+    if (myId !== dictationId) return;
     var granted = permission && (permission.speechRecognition === 'granted' || permission.status === 'granted');
     if (!granted) {
       showError('Permiso de micrófono denegado.');
@@ -408,19 +435,23 @@ async function toggleDictation() {
     isDictating = true;
     if (micBtn) micBtn.classList.add('on');
     textInput.value = '';
-    if (sendBtn) sendBtn.disabled = true;
+    resizeInput();
 
     if (SpeechRecognition.removeAllListeners) await SpeechRecognition.removeAllListeners();
+    if (!isDictating || myId !== dictationId) return;
+
     SpeechRecognition.addListener('partialResults', function(data) {
+      if (!isDictating || myId !== dictationId) return;
       if (data && data.matches && data.matches.length > 0) {
         textInput.value = data.matches[0];
-        if (sendBtn) sendBtn.disabled = false;
+        resizeInput();
       }
     });
 
     SpeechRecognition.addListener('listeningState', function(data) {
-      if (data && data.status === 'stopped' && isDictating) {
-        finishDictation();
+      if (!isDictating || myId !== dictationId) return;
+      if (data && data.status === 'stopped') {
+        finishDictation(myId);
       }
     });
 
@@ -429,18 +460,21 @@ async function toggleDictation() {
     try {
       result = await SpeechRecognition.start({ language: 'es-ES', maxResults: 5, prompt: 'Habla ahora', partialResults: true, popup: false });
     } catch (errPopup) {
+      if (!isDictating || myId !== dictationId) return;
       result = await SpeechRecognition.start({ language: 'es-ES', maxResults: 5, prompt: 'Habla ahora', partialResults: true, popup: true });
     }
 
+    if (!isDictating || myId !== dictationId) return;
     if (result && result.matches && result.matches.length > 0) {
       textInput.value = result.matches[0];
-      if (sendBtn) sendBtn.disabled = false;
-      finishDictation();
+      resizeInput();
+      finishDictation(myId);
+    } else {
+      stopDictationOnly();
     }
   } catch (e) {
-    isDictating = false;
-    if (micBtn) micBtn.classList.remove('on');
-    if (window.state === 'listening') setState('idle');
+    if (myId !== dictationId) return;
+    stopDictationOnly();
     showError('Micrófono no disponible.');
   }
 }
@@ -454,29 +488,17 @@ function onCharTap() {
 
 if (charEl) charEl.addEventListener('click', onCharTap);
 if (micBtn) micBtn.addEventListener('click', toggleDictation);
-
-if (textInput) {
-  textInput.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      submitText();
-    }
-  });
-}
 if (sendBtn) sendBtn.addEventListener('click', submitText);
 
 function submitText() {
   if (!textInput) return;
   var txt = textInput.value.trim();
   if (!txt) return;
+  stopDictationOnly();
   if (typeof unlockAudio === 'function') unlockAudio();
   textInput.value = '';
   textInput.style.height = 'auto';
   if (sendBtn) sendBtn.disabled = true;
-  if (isDictating && SpeechRecognition && SpeechRecognition.stop) {
-    try { SpeechRecognition.stop(); } catch (e) {}
-    isDictating = false;
-  }
   if (typeof bump === 'function') bump('nod');
   runPipeline(txt);
 }
