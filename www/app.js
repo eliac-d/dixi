@@ -15,7 +15,7 @@ var SpeechRecognition = CapacitorPlugins.SpeechRecognition;
 var AppLauncher = CapacitorPlugins.AppLauncher;
 var App = CapacitorPlugins.App;
 var TextToSpeech = CapacitorPlugins.TextToSpeech;
-var FloatingBubble = CapacitorPlugins.FloatingBubble;
+var NativeFloatingBubble = CapacitorPlugins.NativeFloatingBubble;
 var InstalledApps = CapacitorPlugins.InstalledApps;
 var AndroidBridge = window.AndroidBridge || null;
 
@@ -230,8 +230,8 @@ async function tryOpenApp(text) {
     return true;
   }
 
-  if (FloatingBubble) {
-    try { await FloatingBubble.showFloatingBubble(); } catch (e) {}
+  if (NativeFloatingBubble) {
+    try { await NativeFloatingBubble.show(); } catch (e) {}
   }
 
   var opened = null;
@@ -247,8 +247,8 @@ async function tryOpenApp(text) {
     return true;
   }
 
-  if (FloatingBubble && typeof FloatingBubble.hideFloatingBubble === 'function') {
-    try { await FloatingBubble.hideFloatingBubble(); } catch (e) {}
+  if (NativeFloatingBubble && typeof NativeFloatingBubble.hide === 'function') {
+    try { await NativeFloatingBubble.hide(); } catch (e) {}
   }
   var randomMsg = NOT_FOUND_MESSAGES[Math.floor(Math.random() * NOT_FOUND_MESSAGES.length)];
   aiBody.textContent = randomMsg.replace('{app}', result.appName || query);
@@ -314,8 +314,14 @@ if (App && typeof App.addListener === 'function') {
     if (info && info.isActive === false) {
       stopDictationOnly();
       haltMediaAndSpeech();
+      if (NativeFloatingBubble) {
+        NativeFloatingBubble.show().catch(function(){});
+      }
     } else if (info && info.isActive === true && window.state === 'idle') {
       refreshHistory();
+      if (NativeFloatingBubble) {
+        NativeFloatingBubble.hide().catch(function(){});
+      }
     }
   });
 }
