@@ -1,7 +1,7 @@
 {
   "name": "mi-asistente",
   "version": "1.0.0",
-  "description": "Asistente IA Orbi",
+  "description": "Asistente IA Orbit",
   "main": "index.js",
   "scripts": {
     "build": "echo 'Build listo'",
@@ -14,7 +14,6 @@
     "@capacitor/app-launcher": "^7.0.0",
     "@capacitor-community/speech-recognition": "^7.0.0",
     "@capacitor-community/text-to-speech": "^6.0.0",
-    "capacitor-floating-bubble": "^0.0.1-alpha.3",
     "@capgo/capacitor-social-login": "^7.0.0"
   },
   "devDependencies": {
