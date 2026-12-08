@@ -15,6 +15,7 @@ var SpeechRecognition = CapacitorPlugins.SpeechRecognition;
 var AppLauncher = CapacitorPlugins.AppLauncher;
 var App = CapacitorPlugins.App;
 var TextToSpeech = CapacitorPlugins.TextToSpeech;
+var FloatingBubble = CapacitorPlugins.FloatingBubble;
 var AndroidBridge = window.AndroidBridge || null;
 
 var statusEl = document.getElementById('status');
@@ -35,6 +36,84 @@ var charEl = document.getElementById('char');
 var autoReadBtn = document.getElementById('autoReadBtn');
 var profileBtn = document.getElementById('profileBtn');
 var logoutBtn = document.getElementById('logoutBtn');
+
+var APP_MAP = {
+  'whatsapp': 'com.whatsapp',
+  'facebook': 'com.facebook.katana',
+  'instagram': 'com.instagram.android',
+  'youtube': 'com.google.android.youtube',
+  'tiktok': 'com.zhiliaoapp.musically',
+  'spotify': 'com.spotify.music',
+  'telegram': 'org.telegram.messenger',
+  'twitter': 'com.twitter.android',
+  'x': 'com.twitter.android',
+  'gmail': 'com.google.android.gm',
+  'maps': 'com.google.android.apps.maps',
+  'google maps': 'com.google.android.apps.maps',
+  'calendario': 'com.google.android.calendar',
+  'reloj': 'com.google.android.deskclock',
+  'calculadora': 'com.google.android.calculator',
+  'camara': 'com.android.camera',
+  'cámara': 'com.android.camera',
+  'galeria': 'com.android.gallery3d',
+  'galería': 'com.android.gallery3d',
+  'ajustes': 'com.android.settings',
+  'configuracion': 'com.android.settings',
+  'configuración': 'com.android.settings',
+  'play store': 'com.android.vending',
+  'netflix': 'com.netflix.mediaclient',
+  'uber': 'com.ubercab',
+  'waze': 'com.waze',
+  'amazon': 'com.amazon.mShop.android.shopping'
+};
+
+var NOT_FOUND_MESSAGES = [
+  "No encontré la aplicación {app} en tu dispositivo. ¿Estás seguro de que la tienes instalada?",
+  "Parece que no tienes {app} instalada en este teléfono.",
+  "Busqué en tu dispositivo pero no encontré ninguna aplicación llamada {app}.",
+  "Lo siento, no pude encontrar {app}. Quizás necesitas descargarla primero.",
+  "No logré abrir {app}. Verifica si está instalada o si el nombre está bien escrito."
+];
+
+async function tryOpenApp(text) {
+  var match = text.match(/(?:abre|abrir|inicia|ejecuta|lanza)\s+(?:la\s+(?:app|aplicación)\s+de\s+|)?(.+)/i);
+  if (!match) return false;
+  
+  var appName = match[1].trim().toLowerCase();
+  var packageName = APP_MAP[appName];
+  
+  if (!packageName) return false;
+
+  try {
+    var url = 'intent://#Intent;package=' + packageName + ';end';
+    if (AppLauncher) {
+      await AppLauncher.openUrl({ url: url });
+    } else {
+      window.location.href = url;
+    }
+    
+    var aiBody = addMessage('ai');
+    aiBody.textContent = 'Abriendo ' + appName + '...';
+    document.body.classList.add('chat');
+    scrollDown();
+    
+    if (FloatingBubble) {
+      await FloatingBubble.showFloatingBubble();
+    }
+    if (App) {
+      await App.minimizeApp();
+    }
+    
+    return true;
+  } catch (e) {
+    var aiBody = addMessage('ai');
+    var randomMsg = NOT_FOUND_MESSAGES[Math.floor(Math.random() * NOT_FOUND_MESSAGES.length)];
+    aiBody.textContent = randomMsg.replace('{app}', appName);
+    document.body.classList.add('chat');
+    scrollDown();
+    return true;
+  }
+}
 
 function haltMediaAndSpeech() {
   if (typeof stopAll === 'function') stopAll();
@@ -487,7 +566,7 @@ if (charEl) charEl.addEventListener('click', onCharTap);
 if (micBtn) micBtn.addEventListener('click', toggleDictation);
 if (sendBtn) sendBtn.addEventListener('click', submitText);
 
-function submitText() {
+async function submitText() {
   if (!textInput) return;
   var txt = textInput.value.trim();
   if (!txt) return;
@@ -497,6 +576,10 @@ function submitText() {
   textInput.style.height = 'auto';
   if (sendBtn) sendBtn.disabled = true;
   if (typeof bump === 'function') bump('nod');
+
+  var handledLocally = await tryOpenApp(txt);
+  if (handledLocally) return;
+
   runPipeline(txt);
 }
 
