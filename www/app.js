@@ -451,32 +451,13 @@ async function toggleDictation() {
 
     setState('listening');
 
-    var preferPopup = /samsung|sm-/i.test(navigator.userAgent || '');
-    var result = null;
-
-    if (!preferPopup) {
-      try {
-        result = await SpeechRecognition.start({
-          language: 'es-ES',
-          maxResults: 5,
-          prompt: 'Habla ahora',
-          partialResults: true,
-          popup: false
-        });
-      } catch (errPopup) {
-        result = null;
-      }
-    }
-
-    if (isDictating && myId === dictationId && (!result || !result.matches || !result.matches.length) && !gotPartial) {
-      result = await SpeechRecognition.start({
-        language: 'es-ES',
-        maxResults: 5,
-        prompt: 'Habla ahora',
-        partialResults: false,
-        popup: true
-      });
-    }
+    var result = await SpeechRecognition.start({
+      language: 'es-ES',
+      maxResults: 5,
+      prompt: 'Habla ahora',
+      partialResults: true,
+      popup: false
+    });
 
     if (!isDictating || myId !== dictationId) return;
     if (result && result.matches && result.matches.length > 0) {
