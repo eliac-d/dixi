@@ -78,7 +78,7 @@ jobs:
           
           rm -f android/app/src/main/java/com/tuapp/asistente/MainActivity.java
           rm -f android/app/src/main/java/com/tuapp/asistente/MainActivity.kt
-          cp android-patch/java/com/tuapp/asistente/MainActivity.java android/app/src/main/java/com/tuapp/asistente/
+          cp android-patch/java/com/tuapp/asistente/MainActivity.kt android/app/src/main/java/com/tuapp/asistente/
 
       - name: Patch Gradle Signing
         run: |
