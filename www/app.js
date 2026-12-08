@@ -39,23 +39,33 @@ var profileBtn = document.getElementById('profileBtn');
 var logoutBtn = document.getElementById('logoutBtn');
 
 var APP_MAP = {
-  'x': 'com.twitter.android',
-  'twitter': 'com.twitter.android',
-  'whatsapp': 'com.whatsapp',
-  'facebook': 'com.facebook.katana',
-  'instagram': 'com.instagram.android',
-  'youtube': 'com.google.android.youtube',
-  'tiktok': 'com.zhiliaoapp.musically',
-  'spotify': 'com.spotify.music',
-  'telegram': 'org.telegram.messenger',
-  'gmail': 'com.google.android.gm',
-  'maps': 'com.google.android.apps.maps',
-  'calendario': 'com.google.android.calendar',
-  'reloj': 'com.google.android.deskclock',
-  'calculadora': 'com.google.android.calculator',
-  'ajustes': 'com.android.settings',
-  'configuracion': 'com.android.settings',
-  'play store': 'com.android.vending'
+  'x': ['com.twitter.android'],
+  'twitter': ['com.twitter.android'],
+  'whatsapp': ['com.whatsapp'],
+  'whatsapp business': ['com.whatsapp.w4b'],
+  'facebook': ['com.facebook.katana'],
+  'messenger': ['com.facebook.orca'],
+  'instagram': ['com.instagram.android'],
+  'youtube': ['com.google.android.youtube'],
+  'tiktok': ['com.zhiliaoapp.musically', 'com.ss.android.ugc.trill'],
+  'spotify': ['com.spotify.music'],
+  'telegram': ['org.telegram.messenger'],
+  'gmail': ['com.google.android.gm'],
+  'chrome': ['com.android.chrome'],
+  'maps': ['com.google.android.apps.maps'],
+  'google maps': ['com.google.android.apps.maps'],
+  'calendario': ['com.google.android.calendar', 'com.android.calendar'],
+  'reloj': ['com.google.android.deskclock', 'com.android.deskclock'],
+  'calculadora': ['com.google.android.calculator', 'com.miui.calculator', 'com.android.calculator2'],
+  'camara': ['com.android.camera', 'com.android.camera2', 'com.google.android.GoogleCamera'],
+  'galeria': ['com.miui.gallery', 'com.google.android.apps.photos', 'com.android.gallery3d'],
+  'fotos': ['com.google.android.apps.photos'],
+  'telefono': ['com.google.android.dialer', 'com.android.dialer'],
+  'contactos': ['com.google.android.contacts', 'com.android.contacts'],
+  'mensajes': ['com.google.android.apps.messaging', 'com.android.mms'],
+  'ajustes': ['com.android.settings'],
+  'configuracion': ['com.android.settings'],
+  'play store': ['com.android.vending']
 };
 
 var NOT_FOUND_MESSAGES = [
@@ -68,6 +78,10 @@ var NOT_FOUND_MESSAGES = [
 
 function normalizeText(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+}
+
+function displayName(q) {
+  return q.charAt(0).toUpperCase() + q.slice(1);
 }
 
 async function loadInstalledApps() {
@@ -93,9 +107,16 @@ function getInstalledAppsCache() {
   } catch (e) { return []; }
 }
 
+function cacheAge() {
+  try {
+    var ts = parseInt(localStorage.getItem('orbit_installed_apps_ts') || '0', 10);
+    return Date.now() - ts;
+  } catch (e) { return Infinity; }
+}
+
 function getLearnedAliases() {
   try {
-    var raw = localStorage.getItem('orbit_app_aliases');
+    var raw = localStorage.getItem('orbit_app_aliases_v2');
     return raw ? JSON.parse(raw) : {};
   } catch (e) { return {}; }
 }
@@ -104,48 +125,90 @@ function saveLearnedAlias(spokenName, packageName) {
   try {
     var aliases = getLearnedAliases();
     aliases[normalizeText(spokenName)] = packageName;
-    localStorage.setItem('orbit_app_aliases', JSON.stringify(aliases));
+    localStorage.setItem('orbit_app_aliases_v2', JSON.stringify(aliases));
   } catch (e) {}
 }
 
-function findAppByCommand(text) {
-  var match = text.match(/(?:abre|abrir|inicia|ejecuta|lanza|abreme|abrime)\s+(?:la\s+(?:app|aplicaci[oó]n)\s+de\s+|el\s+|la\s+)?(.+)/i);
-  if (!match) return null;
+function parseOpenQuery(text) {
+  var t = normalizeText(text);
+  var m = t.match(/\b(?:abre|abrir|abreme|abrime|abra|inicia|iniciar|ejecuta|ejecutar|lanza|lanzar)\s+(?:(?:la|el|mi)\s+)?(?:(?:app|aplicacion)\s+(?:de\s+)?)?(.+)/);
+  if (!m) return null;
+  var raw = m[1].trim();
+  if (/^[a-z0-9_]+(\.[a-z0-9_]+)+$/.test(raw)) return raw;
+  var q = raw
+    .replace(/[.,;:!?¿¡"']/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/\s+(por favor|porfa|ahora|ya|please)$/, '')
+    .trim();
+  if (!q || q.split(' ').length > 4) return null;
+  return q;
+}
 
-  var query = match[1].trim();
-  var nQuery = normalizeText(query);
+function scoreApp(n, q) {
+  if (!n || !q) return 0;
+  if (n === q) return 100;
+  if (q.length >= 2 && n.indexOf(q) === 0) return 80 - Math.min(20, n.length - q.length);
+  if (q.length >= 3 && n.indexOf(q) !== -1) return 60 - Math.min(20, n.length - q.length);
+  if (n.length >= 3 && q.indexOf(n) !== -1) return 30 + Math.min(20, n.length);
+  return 0;
+}
 
-  if (query.indexOf('.') > 0 && query.indexOf(' ') === -1) {
-    return { packageName: query, appName: query, exact: true };
+function findApp(query) {
+  if (/^[a-z0-9_]+(\.[a-z0-9_]+)+$/.test(query)) {
+    return { packages: [query], appName: query };
   }
 
   var aliases = getLearnedAliases();
-  if (aliases[nQuery]) {
-    return { packageName: aliases[nQuery], appName: query, exact: true, learned: true };
+  if (aliases[query]) {
+    return { packages: [aliases[query]], appName: displayName(query) };
   }
 
   var apps = getInstalledAppsCache();
-  if (apps.length > 0) {
-    var found = apps.find(function(a) {
-      var n = normalizeText(a.appName);
-      return n === nQuery || n.indexOf(nQuery) !== -1 || nQuery.indexOf(n) !== -1;
-    });
-    if (found) return { packageName: found.packageName, appName: found.appName, exact: true };
+  var best = null;
+  var bestScore = 0;
+  apps.forEach(function(a) {
+    var s = scoreApp(normalizeText(a.appName), query);
+    if (s > bestScore) { bestScore = s; best = a; }
+  });
+
+  if (best && bestScore >= 100) {
+    return { packages: [best.packageName], appName: best.appName };
   }
 
-  if (APP_MAP[nQuery]) {
-    return { packageName: APP_MAP[nQuery], appName: query, exact: true, fallback: true };
+  if (APP_MAP[query]) {
+    return { packages: APP_MAP[query], appName: displayName(query) };
+  }
+
+  if (best) {
+    return { packages: [best.packageName], appName: best.appName };
   }
 
   return null;
 }
 
+async function launchPackage(pkg) {
+  if (!AppLauncher) return false;
+  try {
+    var res = await AppLauncher.openUrl({ url: pkg });
+    return !!(res && res.completed !== false);
+  } catch (e) {
+    return false;
+  }
+}
+
 async function tryOpenApp(text) {
+  var query = parseOpenQuery(text);
+  if (!query) return false;
+
   if (!getInstalledAppsCache().length) {
     await loadInstalledApps();
   }
 
-  var result = findAppByCommand(text);
+  var result = findApp(query);
+  if (!result && cacheAge() > 600000) {
+    await loadInstalledApps();
+    result = findApp(query);
+  }
   if (!result) return false;
 
   addMessage('user', text);
@@ -157,33 +220,40 @@ async function tryOpenApp(text) {
   currentChat.messages.push({ role: 'user', content: text });
   saveHistory();
 
-  try {
-    var url = 'intent:#Intent;package=' + result.packageName + ';action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end';
-    await AppLauncher.openUrl({ url: url });
-    
-    saveLearnedAlias(text.replace(/^(?:abre|abrir|inicia|ejecuta|lanza|abreme|abrime)\s+/i, ''), result.packageName);
+  var aiBody = addMessage('ai');
+  aiBody.textContent = 'Abriendo ' + result.appName + '...';
+  document.body.classList.add('chat');
+  scrollDown();
 
-    var aiBody = addMessage('ai');
-    aiBody.textContent = 'Abriendo ' + result.appName + '...';
-    document.body.classList.add('chat');
-    scrollDown();
-
-    if (FloatingBubble) {
-      try { await FloatingBubble.showFloatingBubble(); } catch(e) {}
-    }
-    if (App) {
-      try { await App.minimizeApp(); } catch(e) {}
-    }
-
-    return true;
-  } catch (e) {
-    var aiBody = addMessage('ai');
-    var randomMsg = NOT_FOUND_MESSAGES[Math.floor(Math.random() * NOT_FOUND_MESSAGES.length)];
-    aiBody.textContent = randomMsg.replace('{app}', result.appName || result.packageName);
-    document.body.classList.add('chat');
-    scrollDown();
+  if (!AppLauncher) {
+    aiBody.textContent = 'Falta el plugin para abrir aplicaciones.';
     return true;
   }
+
+  if (FloatingBubble) {
+    try { await FloatingBubble.showFloatingBubble(); } catch (e) {}
+  }
+
+  var opened = null;
+  for (var i = 0; i < result.packages.length; i++) {
+    if (await launchPackage(result.packages[i])) {
+      opened = result.packages[i];
+      break;
+    }
+  }
+
+  if (opened) {
+    saveLearnedAlias(query, opened);
+    return true;
+  }
+
+  if (FloatingBubble && typeof FloatingBubble.hideFloatingBubble === 'function') {
+    try { await FloatingBubble.hideFloatingBubble(); } catch (e) {}
+  }
+  var randomMsg = NOT_FOUND_MESSAGES[Math.floor(Math.random() * NOT_FOUND_MESSAGES.length)];
+  aiBody.textContent = randomMsg.replace('{app}', result.appName || query);
+  scrollDown();
+  return true;
 }
 
 function haltMediaAndSpeech() {
