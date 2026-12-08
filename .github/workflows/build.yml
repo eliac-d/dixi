@@ -73,12 +73,12 @@ jobs:
           cp android-patch/java/com/tuapp/asistente/SessionService.java android/app/src/main/java/com/tuapp/asistente/
           cp android-patch/java/com/tuapp/asistente/OrbitSession.java android/app/src/main/java/com/tuapp/asistente/
           
-          cp android-patch/java/com/tuapp/asistente/FloatingBubbleService.kt android/app/src/main/java/com/tuapp/asistente/
-          cp android-patch/java/com/tuapp/asistente/FloatingBubblePlugin.kt android/app/src/main/java/com/tuapp/asistente/
+          cp android-patch/java/com/tuapp/asistente/FloatingBubbleService.java android/app/src/main/java/com/tuapp/asistente/
+          cp android-patch/java/com/tuapp/asistente/FloatingBubblePlugin.java android/app/src/main/java/com/tuapp/asistente/
           
           rm -f android/app/src/main/java/com/tuapp/asistente/MainActivity.java
           rm -f android/app/src/main/java/com/tuapp/asistente/MainActivity.kt
-          cp android-patch/java/com/tuapp/asistente/MainActivity.kt android/app/src/main/java/com/tuapp/asistente/
+          cp android-patch/java/com/tuapp/asistente/MainActivity.java android/app/src/main/java/com/tuapp/asistente/
 
       - name: Patch Gradle Signing
         run: |
