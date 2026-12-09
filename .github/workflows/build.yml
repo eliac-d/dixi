@@ -34,8 +34,15 @@ jobs:
           sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 21/' android/app/build.gradle
           sed -i 's/minSdkVersion 19/minSdkVersion 21/' android/app/build.gradle
 
+      - name: Apply Custom Android Manifest
+        run: |
+          cp android_patch/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+
       - name: Get Flutter packages
         run: flutter pub get
+
+      - name: Generate App Icons
+        run: flutter pub run flutter_launcher_icons
 
       - name: Build APK
         run: flutter build apk --release
