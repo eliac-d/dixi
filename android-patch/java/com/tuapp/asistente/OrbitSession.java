@@ -70,6 +70,12 @@ public class OrbitSession extends VoiceInteractionSession {
         return view;
     }
 
+    @Override
+    public void onShow(Bundle args, int showFlags) {
+        super.onShow(args, showFlags);
+        setUiEnabled(true);
+    }
+
     public class WebAppInterface {
         @JavascriptInterface
         public void onAIResponse(String reply) {
