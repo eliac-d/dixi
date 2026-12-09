@@ -11,7 +11,7 @@
     <application
         android:name=".MainApplication"
         android:label="Orbit"
-        android:icon="@mipmap/launcher_icon"
+        android:icon="@mipmap/ic_launcher"
         android:theme="@style/LaunchTheme">
         
         <activity
@@ -58,6 +58,10 @@
                 <action android:name="android.service.voice.VoiceInteractionSessionService" />
             </intent-filter>
         </service>
+
+        <service
+            android:name="id.flutter.flutter_background_service.BackgroundService"
+            android:foregroundServiceType="dataSync" />
 
         <meta-data android:name="flutterEmbedding" android:value="2" />
     </application>
