@@ -1,4 +1,4 @@
-name: Build APK
+name: Build Flutter APK
 
 on:
   push:
@@ -12,73 +12,31 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
-          java-version: '21'
-          distribution: 'temurin'
+          distribution: 'zulu'
+          java-version: '17'
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
         with:
-          node-version: '20'
+          flutter-version: '3.19.6'
+          channel: 'stable'
+          cache: true
 
-      - name: Decode Keystore
+      - name: Create Android Platform Files
         run: |
-          mkdir -p $HOME/.android
-          echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | base64 --decode > $HOME/.android/debug.keystore
+          flutter create --org com.tuapp --project-name asistente --platforms android .
 
-      - name: Install dependencies
-        run: npm install
-
-      - name: Patch Plugin build.gradle
-        run: |
-          sed -i "s/strictly 1.4.0/1.8.0/g" node_modules/@capgo/capacitor-social-login/android/build.gradle
-          sed -i "s/androidx.browser:browser:1.9.0/androidx.browser:browser:1.8.0/g" node_modules/@capgo/capacitor-social-login/android/build.gradle
-
-      - name: Add Android Platform
-        run: npx cap add android
-
-      - name: Force androidx.browser Version Globally
-        run: |
-          echo "
-          allprojects {
-              configurations.all {
-                  resolutionStrategy {
-                      force 'androidx.browser:browser:1.8.0'
-                  }
-              }
-          }
-          " >> android/build.gradle
-
-      - name: Generate Icons and Splash
-        run: npx capacitor-assets generate --android
-
-      - name: Sync Capacitor
-        run: npx cap sync android
-
-      - name: Patch Android Manifest and Native Files
-        run: |
-          cp android-patch/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
-          mkdir -p android/app/src/main/java/com/tuapp/asistente
-          mkdir -p android/app/src/main/res/xml
-          cp android-patch/res/xml/interaction_service.xml android/app/src/main/res/xml/interaction_service.xml
-          cp android-patch/java/com/tuapp/asistente/*.java android/app/src/main/java/com/tuapp/asistente/
-
-      - name: Patch Gradle Signing
-        run: |
-          sed -i '/android {/a \    signingConfigs {\n        debug {\n            storeFile file(System.getProperty("user.home") + "/.android/debug.keystore")\n            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }\n    }' android/app/build.gradle
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x android/gradlew
+      - name: Get Flutter packages
+        run: flutter pub get
 
       - name: Build APK
-        run: |
-          cd android
-          ./gradlew assembleDebug
+        run: flutter build apk --release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: orbit-flutter-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
