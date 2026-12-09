@@ -6,6 +6,7 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterEngineGroup
 
 class OverlayActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -15,10 +16,8 @@ class OverlayActivity : FlutterActivity() {
 
     override fun provideFlutterEngine(context: Context): FlutterEngine? {
         val app = application as MainApplication
-        return app.flutterEngineGroup.createAndRunEngine(context)
-    }
-
-    override fun getInitialRoute(): String {
-        return "/overlay"
+        val options = FlutterEngineGroup.Options(context)
+            .setInitialRoute("/overlay")
+        return app.flutterEngineGroup.createAndRunEngine(options)
     }
 }
