@@ -20,12 +20,25 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Decode Keystore
+        run: |
+          mkdir -p $HOME/.android
+          echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | base64 --decode > $HOME/.android/debug.keystore
+
       - run: flutter create --org com.tuapp --project-name asistente --platforms android .
-      - run: |
+      
+      - name: Patch Min SDK
+        run: |
           sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 21/' android/app/build.gradle
           sed -i 's/minSdkVersion 19/minSdkVersion 21/' android/app/build.gradle
 
-      - run: |
+      - name: Patch Signing Config
+        run: |
+          sed -i '/android {/a \    signingConfigs {\n        release {\n            storeFile file(System.getProperty("user.home") + "/.android/debug.keystore")\n            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }\n    }' android/app/build.gradle
+          sed -i 's/buildTypes {/buildTypes {\n        release {\n            signingConfig signingConfigs.release\n        }/' android/app/build.gradle
+
+      - name: Patch Native Files
+        run: |
           mkdir -p android/app/src/main/kotlin/com/tuapp/asistente
           mkdir -p android/app/src/main/res/xml
           cp android_patch/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
