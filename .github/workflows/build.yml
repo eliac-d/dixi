@@ -24,7 +24,6 @@ jobs:
       - run: |
           sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 21/' android/app/build.gradle
           sed -i 's/minSdkVersion 19/minSdkVersion 21/' android/app/build.gradle
-          sed -i 's/android:name=".MainActivity"/android:name=".MainActivity"/' android/app/src/main/AndroidManifest.xml
 
       - run: |
           mkdir -p android/app/src/main/kotlin/com/tuapp/asistente
