@@ -1,15 +1,9 @@
 package com.tuapp.asistente;
 
 import android.annotation.SuppressLint;
-import android.app.Dialog;
-import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
-import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.Window;
-import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -20,7 +14,6 @@ import android.service.voice.VoiceInteractionSession;
 
 public class OrbitSession extends VoiceInteractionSession {
 
-    private Dialog dialog;
     private TextView statusText;
     private EditText textInput;
     private WebView characterWebView;
@@ -35,18 +28,6 @@ public class OrbitSession extends VoiceInteractionSession {
     public View onCreateContentView() {
         LayoutInflater inflater = LayoutInflater.from(getContext());
         View view = inflater.inflate(R.layout.assistant_sheet, null);
-
-        dialog = new Dialog(getContext());
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        dialog.setContentView(view);
-        dialog.setCanceledOnTouchOutside(true);
-
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT);
-            window.setGravity(Gravity.BOTTOM);
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        }
 
         statusText = view.findViewById(R.id.statusText);
         textInput = view.findViewById(R.id.textInput);
@@ -97,17 +78,5 @@ public class OrbitSession extends VoiceInteractionSession {
                 characterWebView.post(() -> characterWebView.evaluateJavascript("setState('idle');", null));
             });
         }
-    }
-
-    @Override
-    public void onShow(Bundle args, int showFlags) {
-        super.onShow(args, showFlags);
-        if (dialog != null) dialog.show();
-    }
-
-    @Override
-    public void onHide() {
-        super.onHide();
-        if (dialog != null) dialog.dismiss();
     }
 }
