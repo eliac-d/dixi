@@ -7,8 +7,11 @@ import 'services/background_service.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await PermissionService.requestAll();
-  await initializeBackgroundService();
   runApp(const OrbitApp());
+  
+  Future.delayed(const Duration(seconds: 2), () {
+    initializeBackgroundService();
+  });
 }
 
 class OrbitApp extends StatelessWidget {
