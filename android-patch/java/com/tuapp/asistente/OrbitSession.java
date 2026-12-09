@@ -1,21 +1,26 @@
 package com.tuapp.asistente;
 
 import android.annotation.SuppressLint;
+import android.app.Dialog;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.TextView;
-import com.google.android.material.bottomsheet.BottomSheetDialog;
 import android.service.voice.VoiceInteractionSession;
 
 public class OrbitSession extends VoiceInteractionSession {
 
-    private BottomSheetDialog dialog;
+    private Dialog dialog;
     private TextView statusText;
     private EditText textInput;
     private WebView characterWebView;
@@ -31,9 +36,17 @@ public class OrbitSession extends VoiceInteractionSession {
         LayoutInflater inflater = LayoutInflater.from(getContext());
         View view = inflater.inflate(R.layout.assistant_sheet, null);
 
-        dialog = new BottomSheetDialog(getContext(), com.google.android.material.R.style.Theme_Material3_Dark_BottomSheetDialog);
+        dialog = new Dialog(getContext());
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setContentView(view);
         dialog.setCanceledOnTouchOutside(true);
+
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT);
+            window.setGravity(Gravity.BOTTOM);
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        }
 
         statusText = view.findViewById(R.id.statusText);
         textInput = view.findViewById(R.id.textInput);
@@ -47,13 +60,7 @@ public class OrbitSession extends VoiceInteractionSession {
 
         aiWebView.getSettings().setJavaScriptEnabled(true);
         aiWebView.addJavascriptInterface(new WebAppInterface(), "AndroidNative");
-        aiWebView.setWebViewClient(new WebViewClient() {
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                super.onPageFinished(view, url);
-                statusText.setText("Listo");
-            }
-        });
+        aiWebView.setWebViewClient(new WebViewClient());
         aiWebView.loadUrl("file:///android_asset/public/bridge.html");
 
         ImageButton micBtn = view.findViewById(R.id.micBtn);
@@ -64,8 +71,8 @@ public class OrbitSession extends VoiceInteractionSession {
 
         micBtn.setOnClickListener(v -> {
             statusText.setText("Escuchando...");
-            aiWebView.evaluateJavascript("startListening();", null);
             characterWebView.evaluateJavascript("setState('listening');", null);
+            aiWebView.evaluateJavascript("startListening();", null);
         });
 
         sendBtn.setOnClickListener(v -> {
@@ -75,7 +82,7 @@ public class OrbitSession extends VoiceInteractionSession {
                 characterWebView.evaluateJavascript("setState('thinking');", null);
                 textInput.setText("");
                 String safeText = text.replace("'", "\\'").replace("\n", " ");
-                aiWebView.evaluateJavascript("AndroidNative.onUserMessage('" + safeText + "');", null);
+                aiWebView.evaluateJavascript("onUserMessage('" + safeText + "');", null);
             }
         });
 
