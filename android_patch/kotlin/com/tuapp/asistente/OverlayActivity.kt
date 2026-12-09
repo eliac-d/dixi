@@ -15,7 +15,7 @@ class OverlayActivity : FragmentActivity() {
         window.setFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
         setTheme(android.R.style.Theme_Translucent_NoTitleBar_Fullscreen)
         
-        val fragment = FlutterFragment.withNewEngine()
+        val fragment: FlutterFragment = FlutterFragment.withNewEngine()
             .initialRoute("/overlay")
             .build()
             
