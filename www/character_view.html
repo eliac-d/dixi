@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<style>
+:root{--s:92px}
+html,body{background:transparent!important;margin:0;padding:0;overflow:hidden;display:flex;justify-content:center;align-items:center;height:100vh}
+.char{position:relative;width:var(--s);height:calc(var(--s)*1.1);cursor:pointer;display:flex;justify-content:center;align-items:center}
+.lean{position:absolute;left:0;top:0;width:100%;height:var(--s);transform-origin:50% 100%;transition:transform .25s ease-out}
+.breath{width:100%;height:100%;transform-origin:50% 100%}
+.orb{position:absolute;left:0;top:calc(var(--s)*.094);width:100%;height:calc(var(--s)*.8125)}
+.orb-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;display:block}
+.orb-inner{position:absolute;left:17.2%;top:26.3%;width:65.6%;height:48.1%;background:#000;border-radius:29.8%/50%;display:flex;justify-content:center;align-items:center;gap:29.3%}
+.orb-inner::before,.orb-inner::after{content:"";position:absolute;top:13%;width:19%;height:7%;background:#fff;border-radius:999px;opacity:0}
+.orb-inner::before{left:19.7%}
+.orb-inner::after{left:61.3%}
+.eye{position:relative;top:0;width:12.4%;height:44%;background:#fff;border-radius:999px}
+body[data-state="thinking"] .eye{scale:1 .85}
+body[data-state="thinking"] .eye.l{rotate:-12deg}
+body[data-state="thinking"] .eye.r{rotate:12deg}
+body[data-state="thinking"] .orb-inner::after{opacity:1;top:8%;rotate:-6deg}
+body[data-state="listening"] .eye{scale:1 1.2}
+.char[data-mood="happy"] .eye{height:28%;width:16.2%;border-radius:50% 50% 0 0/100% 100% 0 0;top:-6%}
+.char[data-mood="sad"] .eye{height:34%;top:7%}
+.char[data-mood="sad"] .eye.l{rotate:-8deg}
+.char[data-mood="sad"] .eye.r{rotate:8deg}
+</style>
+</head>
+<body data-state="idle">
+  <div class="char" id="char" data-mood="neutral">
+    <div class="lean" id="lean">
+      <div class="breath">
+        <div class="orb">
+          <svg class="orb-svg" viewBox="0 0 640 520" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <radialGradient id="headFill" cx="38%" cy="28%" r="85%">
+                <stop offset="0" stop-color="#ffffff"/>
+                <stop offset="1" stop-color="#ebebeb"/>
+              </radialGradient>
+            </defs>
+            <ellipse cx="320" cy="250" rx="285" ry="235" fill="url(#headFill)"/>
+          </svg>
+          <div class="orb-inner" id="eyes">
+            <div class="eye l"></div>
+            <div class="eye r"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    function setState(s) { document.body.dataset.state = s; }
+    function setMood(m) { document.getElementById('char').dataset.mood = m; }
+  </script>
+</body>
+</html>
