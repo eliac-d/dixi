@@ -15,7 +15,7 @@ class OverlayActivity : FlutterActivity() {
 
     override fun provideFlutterEngine(context: Context): FlutterEngine? {
         val app = application as MainApplication
-        return app.flutterEngineGroup.createAndRunEngine(context, "overlay")
+        return app.flutterEngineGroup.createAndRunEngine(context)
     }
 
     override fun getInitialRoute(): String {
