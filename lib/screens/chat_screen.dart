@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import '../services/api_service.dart';
 import '../services/chat_store.dart';
@@ -21,16 +23,21 @@ class _ChatScreenState extends State<ChatScreen> {
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scroll = ScrollController();
   final OrbController _orb = OrbController();
-  final List<Map<String, String>> _messages = [];
+  final List> _messages = [];
   List<ChatConversation> _history = [];
   String? _chatId;
   bool _isChatMode = false;
   bool _busy = false;
   bool _listening = false;
+  bool _autoRead = false;
   bool _overlayOn = false;
+  Timer? _typingTimer;
+  int? _animatingIndex;
+  String _animatedText = '';
 
   @override
   void dispose() {
+    _typingTimer?.cancel();
     VoiceService.stop();
     VoiceService.stopListening();
     _controller.dispose();
@@ -101,7 +108,44 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  void _stopTyping() {
+    _typingTimer?.cancel();
+    _typingTimer = null;
+    _animatingIndex = null;
+    _animatedText = '';
+  }
+
+  void _startTyping(int index, String fullText) {
+    _stopTyping();
+    _animatingIndex = index;
+    _animatedText = '';
+    int pos = 0;
+    _typingTimer = Timer.periodic(const Duration(milliseconds: 18), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      pos += 2;
+      if (pos >= fullText.length) {
+        timer.cancel();
+        setState(() {
+          _animatingIndex = null;
+          _animatedText = '';
+        });
+        _scrollDown();
+        return;
+      }
+      setState(() {
+        _animatedText = fullText.substring(0, pos);
+      });
+      if (pos % 20 == 0) {
+        _scrollDown();
+      }
+    });
+  }
+
   void _resetVoice() {
+    _stopTyping();
     VoiceService.stop();
     VoiceService.stopListening();
     _orb.setSpeaking(false);
@@ -169,6 +213,27 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  void _toggleAutoRead() {
+    setState(() => _autoRead = !_autoRead);
+    if (!_autoRead) {
+      VoiceService.stop();
+      _orb.setSpeaking(false);
+      _toOverlay({'t': 'stop'});
+    }
+  }
+
+  Future<void> _copyMessage(String text) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Texto copiado'),
+        duration: Duration(seconds: 1),
+        backgroundColor: Color(0xFF1C1C21),
+      ),
+    );
+  }
+
   Future<void> _sendMessage() async {
     final text = _controller.text.trim();
     if (text.isEmpty || _busy) return;
@@ -196,10 +261,17 @@ class _ChatScreenState extends State<ChatScreen> {
           .toList();
       final reply = await ApiService.sendChat(history);
       if (!mounted || _chatId != sentId) return;
-      setState(() => _messages.add({'role': 'ai', 'text': reply}));
+      setState(() {
+        _messages.add({'role': 'ai', 'text': reply});
+      });
+      _startTyping(_messages.length - 1, reply);
       _persist();
       _scrollDown();
-      _speak(reply);
+      if (_autoRead) {
+        _speak(reply);
+      } else {
+        _orb.play('neutral', ms: 100);
+      }
     } catch (_) {
       if (!mounted || _chatId != sentId) return;
       setState(() => _messages.add({'role': 'ai', 'text': _errorText}));
@@ -417,19 +489,23 @@ class _ChatScreenState extends State<ChatScreen> {
             icon: const Icon(Icons.add, color: Colors.white, size: 28),
             onPressed: _newChat,
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            decoration: BoxDecoration(
-              color: const Color(0xFF141417),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFF26262C)),
-            ),
-            child: const Row(
-              children: [
-                Text('Orbit Flash', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500)),
-                SizedBox(width: 4),
-                Icon(Icons.keyboard_arrow_down, color: Colors.white54, size: 18),
-              ],
+          InkWell(
+            onTap: _toggleAutoRead,
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: _autoRead ? const Color(0xFF1C1C21) : const Color(0xFF141417),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: _autoRead ? Colors.white54 : const Color(0xFF26262C),
+                ),
+              ),
+              child: Icon(
+                _autoRead ? Icons.mic : Icons.mic_off,
+                color: _autoRead ? Colors.white : const Color(0xFF8A8A96),
+                size: 20,
+              ),
             ),
           ),
           IconButton(
@@ -469,6 +545,10 @@ class _ChatScreenState extends State<ChatScreen> {
       itemBuilder: (context, index) {
         final msg = _messages[index];
         final isUser = msg['role'] == 'user';
+        final fullText = msg['text']!;
+        final isAnimating = !isUser && _animatingIndex == index;
+        final shownText = isAnimating ? _animatedText : fullText;
+
         return Align(
           alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
           child: Container(
@@ -479,9 +559,60 @@ class _ChatScreenState extends State<ChatScreen> {
               borderRadius: BorderRadius.circular(20),
               border: isUser ? Border.all(color: const Color(0xFF26262C)) : null,
             ),
-            child: Text(
-              msg['text']!,
-              style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  shownText,
+                  style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.4),
+                ),
+                if (!isUser && !isAnimating && fullText != _errorText) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      InkWell(
+                        onTap: () => _copyMessage(fullText),
+                        borderRadius: BorderRadius.circular(8),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.copy_rounded, color: Color(0xFF8A8A96), size: 15),
+                              SizedBox(width: 4),
+                              Text(
+                                'Copiar',
+                                style: TextStyle(color: Color(0xFF8A8A96), fontSize: 12),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      InkWell(
+                        onTap: () => _speak(fullText),
+                        borderRadius: BorderRadius.circular(8),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.volume_up_rounded, color: Color(0xFF8A8A96), size: 16),
+                              SizedBox(width: 4),
+                              Text(
+                                'Escuchar',
+                                style: TextStyle(color: Color(0xFF8A8A96), fontSize: 12),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
             ),
           ),
         );
