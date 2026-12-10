@@ -26,11 +26,13 @@ jobs:
           echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | base64 --decode > $HOME/.android/debug.keystore
 
       - run: flutter create --org com.tuapp --project-name asistente --platforms android .
-      
-      - name: Patch Min SDK
+
+      - name: Patch Gradle Versions
         run: |
-          sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 21/' android/app/build.gradle
-          sed -i 's/minSdkVersion 19/minSdkVersion 21/' android/app/build.gradle
+          sed -i "s/ext.kotlin_version = '.*'/ext.kotlin_version = '1.8.22'/" android/build.gradle
+          sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 34/' android/app/build.gradle
+          sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 24/' android/app/build.gradle
+          sed -i 's/targetSdkVersion flutter.targetSdkVersion/targetSdkVersion 34/' android/app/build.gradle
 
       - name: Patch Signing Config
         run: |
