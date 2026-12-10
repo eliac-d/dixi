@@ -335,32 +335,109 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _pickVoice() {
+    String? previewingId;
+    bool loadingPreview = false;
+
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF141417),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          children: [
-            for (final v in ttsVoices)
-              ListTile(
-                title: Text(v.name, style: const TextStyle(color: Colors.white)),
-                trailing: v.id == VoiceService.voice.id
-                    ? const Icon(Icons.check, color: Colors.white)
-                    : null,
-                onTap: () {
-                  setState(() => VoiceService.voice = v);
-                  Navigator.pop(ctx);
-                },
-              ),
-          ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            children: [
+              for (final v in ttsVoices)
+                ListTile(
+                  title: Text(v.name, style: const TextStyle(color: Colors.white)),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: previewingId == v.id && loadingPreview
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Icon(
+                                previewingId == v.id
+                                    ? Icons.stop_rounded
+                                    : Icons.play_arrow_rounded,
+                                color: Colors.white70,
+                              ),
+                        onPressed: () async {
+                          if (previewingId == v.id) {
+                            await VoiceService.stop();
+                            if (ctx.mounted) {
+                              setModalState(() {
+                                previewingId = null;
+                                loadingPreview = false;
+                              });
+                            }
+                            return;
+                          }
+                          setModalState(() {
+                            previewingId = v.id;
+                            loadingPreview = true;
+                          });
+                          final firstName = v.name.split(' ').first;
+                          await VoiceService.speak(
+                            'Hola, soy $firstName, así suena mi voz en Orbit.',
+                            voiceId: v.id,
+                            onStart: (_) {
+                              if (ctx.mounted) {
+                                setModalState(() => loadingPreview = false);
+                              }
+                            },
+                            onEnd: () {
+                              if (ctx.mounted) {
+                                setModalState(() {
+                                  previewingId = null;
+                                  loadingPreview = false;
+                                });
+                              }
+                            },
+                            onError: (err) {
+                              if (ctx.mounted) {
+                                setModalState(() {
+                                  previewingId = null;
+                                  loadingPreview = false;
+                                });
+                              }
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(err),
+                                    backgroundColor: const Color(0xFF27272A),
+                                  ),
+                                );
+                              }
+                            },
+                          );
+                        },
+                      ),
+                      if (v.id == VoiceService.voice.id)
+                        const Icon(Icons.check, color: Colors.white),
+                    ],
+                  ),
+                  onTap: () async {
+                    await VoiceService.stop();
+                    setState(() => VoiceService.voice = v);
+                    if (ctx.mounted) Navigator.pop(ctx);
+                  },
+                ),
+            ],
+          ),
         ),
       ),
-    );
+    ).whenComplete(() => VoiceService.stop());
   }
 
   String _ago(int ms) {
