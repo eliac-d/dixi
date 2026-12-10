@@ -15,10 +15,20 @@ class TtsVoice {
   const TtsVoice(this.id, this.name);
 }
 
-final List<TtsVoice> ttsVoices = List<TtsVoice>.generate(
-  10,
-  (i) => TtsVoice('voz${i + 1}', 'Voz ${i + 1}'),
-);
+const List<TtsVoice> ttsVoices = [
+  TtsVoice('1', 'Dalia (MX)'),
+  TtsVoice('2', 'Jorge (MX)'),
+  TtsVoice('3', 'Gonzalo (CO)'),
+  TtsVoice('4', 'Salomé (CO)'),
+  TtsVoice('5', 'Álvaro (ES)'),
+  TtsVoice('6', 'Elvira (ES)'),
+  TtsVoice('7', 'Tomás (AR)'),
+  TtsVoice('8', 'Elena (AR)'),
+  TtsVoice('9', 'Alonso (US)'),
+  TtsVoice('10', 'Paloma (US)'),
+  TtsVoice('11', 'Catalina (CL)'),
+  TtsVoice('12', 'Alex (PE)'),
+];
 
 class ApiService {
   static String? token;
