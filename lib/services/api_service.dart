@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'auth_service.dart';
 
 class ApiConfig {
-  static const String baseUrl = 'https://dixhub.one';
-  static const String apiKey = 'dix_free';
+  static const String baseUrl = 'https://orbit.dictolat.workers.dev';
   static const String chatPath = '/v1/chat';
   static const String ttsPath = '/v1/tts';
   static const Duration timeout = Duration(seconds: 60);
@@ -23,10 +23,17 @@ final List<TtsVoice> ttsVoices = List<TtsVoice>.generate(
 class ApiService {
   static String? token;
 
-  static Map<String, String> get _headers => {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ${token ?? ApiConfig.apiKey}',
-      };
+  static Future> _getHeaders() async {
+    final activeToken = token ?? await AuthService.getToken();
+    if (activeToken == null || activeToken.isEmpty) {
+      throw Exception('Usuario no autenticado');
+    }
+    token = activeToken;
+    return {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $activeToken',
+    };
+  }
 
   static String _extract(dynamic d) {
     if (d is String) return d;
@@ -50,12 +57,14 @@ class ApiService {
     return '';
   }
 
-  static Future<String> sendChat(List<Map<String, String>> messages) async {
+  static Future<String> sendChat(List> messages) async {
+    final headers = await _getHeaders();
+    final lastMessage = messages.isNotEmpty ? (messages.last['content'] ?? '') : '';
     final res = await http
         .post(
           Uri.parse('${ApiConfig.baseUrl}${ApiConfig.chatPath}'),
-          headers: _headers,
-          body: jsonEncode({'messages': messages}),
+          headers: headers,
+          body: jsonEncode({'message': lastMessage, 'messages': messages}),
         )
         .timeout(ApiConfig.timeout);
     if (res.statusCode != 200) {
@@ -67,10 +76,11 @@ class ApiService {
   }
 
   static Future<List<int>> textToSpeech(String text, String voiceId) async {
+    final headers = await _getHeaders();
     final res = await http
         .post(
           Uri.parse('${ApiConfig.baseUrl}${ApiConfig.ttsPath}'),
-          headers: _headers,
+          headers: headers,
           body: jsonEncode({'text': text, 'voice': voiceId}),
         )
         .timeout(ApiConfig.timeout);
