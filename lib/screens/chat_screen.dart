@@ -1,5 +1,8 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_overlay_window/flutter_overlay_window.dart';
+import '../services/api_service.dart';
+import '../services/permission_service.dart';
+import '../services/voice_service.dart';
 import '../widgets/orb_controller.dart';
 import '../widgets/orb_widget.dart';
 
@@ -16,37 +19,49 @@ class _ChatScreenState extends State<ChatScreen> {
   final OrbController _orb = OrbController();
   final List<Map<String, String>> _messages = [];
   bool _isChatMode = false;
-  Timer? _speakTimer;
+  bool _busy = false;
+  bool _listening = false;
 
   @override
   void dispose() {
-    _speakTimer?.cancel();
+    VoiceService.stop();
+    VoiceService.stopListening();
     _controller.dispose();
     _scroll.dispose();
     _orb.dispose();
     super.dispose();
   }
 
-  void _speakFx(String text) {
-    final ms = text.length * 62;
-    _speakTimer?.cancel();
-    _orb.setSpeaking(true);
-    _orb.reactToText(text, speechMs: ms);
-    _speakTimer = Timer(Duration(milliseconds: ms), () => _orb.setSpeaking(false));
+  Future<void> _toOverlay(Map<String, dynamic> data) async {
+    try {
+      if (await FlutterOverlayWindow.isActive()) {
+        await FlutterOverlayWindow.shareData(data);
+      }
+    } catch (_) {}
   }
 
-  void _sendMessage() {
-    final text = _controller.text.trim();
-    if (text.isEmpty) return;
-    const reply = '¡Hola! Soy Orbit. Esta respuesta es de prueba.';
-    setState(() {
-      _isChatMode = true;
-      _messages.add({'role': 'user', 'text': text});
-      _messages.add({'role': 'ai', 'text': reply});
-    });
-    _controller.clear();
-    _orb.activity();
-    _speakFx(reply);
+  Future<void> _toggleOverlay() async {
+    try {
+      if (await FlutterOverlayWindow.isActive()) {
+        await FlutterOverlayWindow.closeOverlay();
+        return;
+      }
+      if (!await PermissionService.ensureOverlay()) return;
+      await FlutterOverlayWindow.showOverlay(
+        height: 520,
+        width: 520,
+        alignment: OverlayAlignment.centerRight,
+        enableDrag: true,
+        flag: OverlayFlag.defaultFlag,
+        overlayTitle: 'Orbit',
+        overlayContent: 'Orbit activo',
+        visibility: NotificationVisibility.visibilityPublic,
+        positionGravity: PositionGravity.auto,
+      );
+    } catch (_) {}
+  }
+
+  void _scrollDown() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scroll.hasClients) {
         _scroll.animateTo(
@@ -56,6 +71,122 @@ class _ChatScreenState extends State<ChatScreen> {
         );
       }
     });
+  }
+
+  void _speak(String reply) {
+    _orb.reactToText(reply);
+    VoiceService.speak(
+      reply,
+      onStart: (ms) {
+        if (!mounted) return;
+        _orb.setSpeaking(true);
+        _orb.reactToText(reply, speechMs: ms);
+        _toOverlay({'t': 'speak', 'text': reply, 'ms': ms});
+      },
+      onEnd: () {
+        if (!mounted) return;
+        _orb.setSpeaking(false);
+        _toOverlay({'t': 'stop'});
+      },
+    );
+  }
+
+  Future<void> _sendMessage() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty || _busy) return;
+    await VoiceService.stop();
+    _orb.setSpeaking(false);
+    _controller.clear();
+    setState(() {
+      _isChatMode = true;
+      _busy = true;
+      _messages.add({'role': 'user', 'text': text});
+    });
+    _scrollDown();
+    _orb.play('think', ms: 30000);
+    _toOverlay({'t': 'play', 'e': 'think'});
+    try {
+      final history = _messages
+          .map((m) => {
+                'role': m['role'] == 'ai' ? 'assistant' : 'user',
+                'content': m['text']!,
+              })
+          .toList();
+      final reply = await ApiService.sendChat(history);
+      if (!mounted) return;
+      setState(() => _messages.add({'role': 'ai', 'text': reply}));
+      _scrollDown();
+      _speak(reply);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _messages.add({'role': 'ai', 'text': 'Error de conexión'}));
+      _scrollDown();
+      _orb.play('sad', ms: 2000);
+      _toOverlay({'t': 'play', 'e': 'sad'});
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _toggleMic() async {
+    if (_listening) {
+      await VoiceService.stopListening();
+      if (mounted) setState(() => _listening = false);
+      _orb.play('neutral', ms: 100);
+      return;
+    }
+    await VoiceService.stop();
+    _orb.setSpeaking(false);
+    final ok = await VoiceService.startListening(
+      onResult: (text, done) {
+        if (!mounted) return;
+        _controller.text = text;
+        _controller.selection = TextSelection.collapsed(offset: text.length);
+        if (done) {
+          setState(() => _listening = false);
+          _sendMessage();
+        }
+      },
+      onStop: () {
+        if (mounted && _listening) {
+          setState(() => _listening = false);
+          _orb.play('neutral', ms: 100);
+        }
+      },
+    );
+    if (ok && mounted) {
+      setState(() => _listening = true);
+      _orb.play('curious', ms: 30000);
+    }
+  }
+
+  void _pickVoice() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF141417),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          children: [
+            for (final v in ttsVoices)
+              ListTile(
+                title: Text(v.name, style: const TextStyle(color: Colors.white)),
+                trailing: v.id == VoiceService.voice.id
+                    ? const Icon(Icons.check, color: Colors.white)
+                    : null,
+                onTap: () {
+                  setState(() => VoiceService.voice = v);
+                  Navigator.pop(ctx);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -125,11 +256,14 @@ class _ChatScreenState extends State<ChatScreen> {
           IconButton(
             icon: const Icon(Icons.add, color: Colors.white, size: 28),
             onPressed: () {
-              _speakTimer?.cancel();
+              VoiceService.stop();
+              VoiceService.stopListening();
               _orb.setSpeaking(false);
               _orb.activity();
+              _toOverlay({'t': 'stop'});
               setState(() {
                 _isChatMode = false;
+                _listening = false;
                 _messages.clear();
               });
             },
@@ -151,7 +285,7 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
           IconButton(
             icon: const Icon(Icons.menu, color: Colors.white, size: 28),
-            onPressed: () {},
+            onPressed: _toggleOverlay,
           ),
         ],
       ),
@@ -231,8 +365,11 @@ class _ChatScreenState extends State<ChatScreen> {
         child: Row(
           children: [
             IconButton(
-              icon: const Icon(Icons.mic, color: Color(0xFF8A8A96)),
-              onPressed: () {},
+              icon: Icon(
+                _listening ? Icons.stop_circle : Icons.mic,
+                color: _listening ? Colors.white : const Color(0xFF8A8A96),
+              ),
+              onPressed: _toggleMic,
             ),
             Expanded(
               child: TextField(
@@ -249,9 +386,12 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ),
             TextButton.icon(
-              onPressed: () {},
+              onPressed: _pickVoice,
               icon: const Icon(Icons.volume_up, color: Color(0xFF8A8A96), size: 18),
-              label: const Text('Voz 3', style: TextStyle(color: Color(0xFF8A8A96), fontSize: 13)),
+              label: Text(
+                VoiceService.voice.name,
+                style: const TextStyle(color: Color(0xFF8A8A96), fontSize: 13),
+              ),
             ),
             Container(
               decoration: const BoxDecoration(
