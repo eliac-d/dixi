@@ -210,6 +210,15 @@ class _ChatScreenState extends State<ChatScreen> {
         _orb.setSpeaking(false);
         _toOverlay({'t': 'stop'});
       },
+      onError: (err) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(err),
+            backgroundColor: const Color(0xFF27272A),
+          ),
+        );
+      },
     );
   }
 
