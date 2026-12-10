@@ -7,6 +7,7 @@ import '../services/chat_store.dart';
 import '../services/permission_service.dart';
 import '../services/voice_service.dart';
 import '../widgets/orb_controller.dart';
+import '../widgets/markdown_view.dart';
 import '../widgets/orb_widget.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -23,6 +24,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scroll = ScrollController();
   final OrbController _orb = OrbController();
+  final GlobalKey _composerKey = GlobalKey();
   final List _messages = [];
   List<ChatConversation> _history = [];
   String? _chatId;
@@ -125,12 +127,12 @@ class _ChatScreenState extends State<ChatScreen> {
     _animatingIndex = index;
     _animatedText = '';
     int pos = 0;
-    _typingTimer = Timer.periodic(const Duration(milliseconds: 18), (timer) {
+    _typingTimer = Timer.periodic(const Duration(milliseconds: 30), (timer) {
       if (!mounted) {
         timer.cancel();
         return;
       }
-      pos += 2;
+      pos += 4;
       if (pos >= fullText.length) {
         timer.cancel();
         setState(() {
@@ -147,6 +149,13 @@ class _ChatScreenState extends State<ChatScreen> {
         _scrollDown();
       }
     });
+  }
+
+  void _lookAtComposer() {
+    final ro = _composerKey.currentContext?.findRenderObject();
+    if (ro is RenderBox && ro.attached && ro.hasSize) {
+      _orb.pointerAt(ro.localToGlobal(ro.size.center(Offset.zero)));
+    }
   }
 
   void _resetVoice() {
@@ -268,6 +277,7 @@ class _ChatScreenState extends State<ChatScreen> {
     });
     _persist();
     _scrollDown();
+    _orb.bump('nod');
     _orb.play('think', ms: 30000);
     _toOverlay({'t': 'play', 'e': 'think'});
     try {
@@ -450,6 +460,15 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (e) => _orb.pointerAt(e.position, down: true),
+      onPointerMove: (e) => _orb.pointerAt(e.position),
+      child: _buildScaffold(),
+    );
+  }
+
+  Widget _buildScaffold() {
     return Scaffold(
       key: _scaffoldKey,
       backgroundColor: const Color(0xFF09090B),
@@ -567,7 +586,7 @@ class _ChatScreenState extends State<ChatScreen> {
       curve: Curves.easeInOutCubic,
       alignment: _isChatMode ? Alignment.topCenter : const Alignment(0, -0.35),
       child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(end: _isChatMode ? 92 : 150),
+        tween: Tween<double>(end: _isChatMode ? 112 : 150),
         duration: const Duration(milliseconds: 500),
         curve: Curves.easeInOutCubic,
         builder: (context, s, _) => OrbWidget(size: s, controller: _orb),
@@ -636,9 +655,19 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget _buildChatList() {
     return ListView.builder(
       controller: _scroll,
-      itemCount: _messages.length,
-      padding: const EdgeInsets.fromLTRB(20, 110, 20, 10),
+      itemCount: _messages.length + (_busy ? 1 : 0),
+      padding: const EdgeInsets.fromLTRB(20, 132, 20, 10),
       itemBuilder: (context, index) {
+        if (index == _messages.length) {
+          return const Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: _ThinkingIndicator(),
+            ),
+          );
+        }
+
         final msg = _messages[index];
         final isUser = msg['role'] == 'user';
         final fullText = msg['text'].toString();
@@ -659,10 +688,12 @@ class _ChatScreenState extends State<ChatScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  shownText,
-                  style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.4),
-                ),
+                isUser
+                    ? Text(
+                        shownText,
+                        style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.4),
+                      )
+                    : AiMarkdown(shownText),
                 if (!isUser && !isAnimating && fullText != _errorText) ...[
                   const SizedBox(height: 8),
                   Row(
@@ -720,6 +751,7 @@ class _ChatScreenState extends State<ChatScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
       child: Container(
+        key: _composerKey,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         decoration: BoxDecoration(
           color: const Color(0xFF141417),
@@ -752,7 +784,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   border: InputBorder.none,
                   isDense: true,
                 ),
-                onChanged: (_) => _orb.activity(),
+                onChanged: (_) => _lookAtComposer(),
                 onSubmitted: (_) => _sendMessage(),
               ),
             ),
@@ -777,6 +809,53 @@ class _ChatScreenState extends State<ChatScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ThinkingIndicator extends StatefulWidget {
+  const _ThinkingIndicator();
+
+  @override
+  State<_ThinkingIndicator> createState() => _ThinkingIndicatorState();
+}
+
+class _ThinkingIndicatorState extends State<_ThinkingIndicator>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 2),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        RotationTransition(
+          turns: _controller,
+          child: const Icon(
+            Icons.auto_awesome,
+            color: Color(0xFF8A8A96),
+            size: 16,
+          ),
+        ),
+        const SizedBox(width: 8),
+        const Text(
+          'Pensando...',
+          style: TextStyle(
+            color: Color(0xFF8A8A96),
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
     );
   }
 }
