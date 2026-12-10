@@ -10,7 +10,7 @@ class AuthService {
 
   static final GoogleSignIn _googleSignIn = GoogleSignIn(
     scopes: ['email', 'profile'],
-    serverClientId: 'TU_WEB_CLIENT_ID.apps.googleusercontent.com',
+    serverClientId: '86701782741-bg1pi4vcn2bdenth3d651l3nt55qkrrj.apps.googleusercontent.com',
   );
 
   static Future<bool> isAuthenticated() async {
