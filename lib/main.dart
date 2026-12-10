@@ -9,6 +9,17 @@ void main() async {
   runApp(const OrbitApp());
 }
 
+@pragma('vm:entry-point')
+void overlayMain() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(
+    const MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: OverlayScreen(),
+    ),
+  );
+}
+
 class OrbitApp extends StatelessWidget {
   const OrbitApp({super.key});
 
