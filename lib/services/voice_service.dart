@@ -46,9 +46,7 @@ class VoiceService {
       _completeSub = _player.onPlayerComplete.listen((_) {
         if (my == _token) onEnd?.call();
       });
-      await _player.play(
-        BytesSource(Uint8List.fromList(bytes), mimeType: 'audio/mpeg'),
-      );
+      await _player.play(BytesSource(Uint8List.fromList(bytes)));
       if (my != _token) return;
       onStart?.call(spoken.length * 62);
     } catch (e) {
