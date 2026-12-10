@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import '../services/api_service.dart';
+import '../services/chat_store.dart';
 import '../services/permission_service.dart';
 import '../services/voice_service.dart';
 import '../widgets/orb_controller.dart';
@@ -14,13 +15,19 @@ class ChatScreen extends StatefulWidget {
 }
 
 class _ChatScreenState extends State<ChatScreen> {
+  static const String _errorText = 'Error de conexión';
+
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scroll = ScrollController();
   final OrbController _orb = OrbController();
   final List<Map<String, String>> _messages = [];
+  List<ChatConversation> _history = [];
+  String? _chatId;
   bool _isChatMode = false;
   bool _busy = false;
   bool _listening = false;
+  bool _overlayOn = false;
 
   @override
   void dispose() {
@@ -44,12 +51,13 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       if (await FlutterOverlayWindow.isActive()) {
         await FlutterOverlayWindow.closeOverlay();
+        if (mounted) setState(() => _overlayOn = false);
         return;
       }
       if (!await PermissionService.ensureOverlay()) return;
       await FlutterOverlayWindow.showOverlay(
-        height: 520,
-        width: 520,
+        height: 240,
+        width: 240,
         alignment: OverlayAlignment.centerRight,
         enableDrag: true,
         flag: OverlayFlag.defaultFlag,
@@ -58,7 +66,77 @@ class _ChatScreenState extends State<ChatScreen> {
         visibility: NotificationVisibility.visibilityPublic,
         positionGravity: PositionGravity.auto,
       );
+      if (mounted) setState(() => _overlayOn = true);
     } catch (_) {}
+  }
+
+  Future<void> _refreshDrawer() async {
+    final list = await ChatStore.loadAll();
+    bool active = false;
+    try {
+      active = await FlutterOverlayWindow.isActive();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _history = list;
+      _overlayOn = active;
+    });
+  }
+
+  Future<void> _persist() async {
+    if (_messages.isEmpty) return;
+    _chatId ??= DateTime.now().millisecondsSinceEpoch.toString();
+    final first = _messages.firstWhere(
+      (m) => m['role'] == 'user',
+      orElse: () => _messages.first,
+    )['text']!;
+    final title = first.length > 40 ? '${first.substring(0, 40)}…' : first;
+    await ChatStore.save(
+      ChatConversation(
+        id: _chatId!,
+        title: title,
+        updated: DateTime.now().millisecondsSinceEpoch,
+        messages: _messages.map((m) => Map<String, String>.from(m)).toList(),
+      ),
+    );
+  }
+
+  void _resetVoice() {
+    VoiceService.stop();
+    VoiceService.stopListening();
+    _orb.setSpeaking(false);
+    _orb.activity();
+    _toOverlay({'t': 'stop'});
+  }
+
+  void _newChat() {
+    _resetVoice();
+    setState(() {
+      _chatId = null;
+      _isChatMode = false;
+      _listening = false;
+      _messages.clear();
+    });
+  }
+
+  void _openChat(ChatConversation c) {
+    _resetVoice();
+    setState(() {
+      _chatId = c.id;
+      _isChatMode = true;
+      _listening = false;
+      _messages
+        ..clear()
+        ..addAll(c.messages.map((m) => Map<String, String>.from(m)));
+    });
+    Navigator.pop(context);
+    _scrollDown();
+  }
+
+  Future<void> _deleteChat(ChatConversation c) async {
+    await ChatStore.delete(c.id);
+    if (_chatId == c.id) _newChat();
+    await _refreshDrawer();
   }
 
   void _scrollDown() {
@@ -97,29 +175,34 @@ class _ChatScreenState extends State<ChatScreen> {
     await VoiceService.stop();
     _orb.setSpeaking(false);
     _controller.clear();
+    _chatId ??= DateTime.now().millisecondsSinceEpoch.toString();
+    final sentId = _chatId;
     setState(() {
       _isChatMode = true;
       _busy = true;
       _messages.add({'role': 'user', 'text': text});
     });
+    _persist();
     _scrollDown();
     _orb.play('think', ms: 30000);
     _toOverlay({'t': 'play', 'e': 'think'});
     try {
       final history = _messages
+          .where((m) => m['text'] != _errorText)
           .map((m) => {
                 'role': m['role'] == 'ai' ? 'assistant' : 'user',
                 'content': m['text']!,
               })
           .toList();
       final reply = await ApiService.sendChat(history);
-      if (!mounted) return;
+      if (!mounted || _chatId != sentId) return;
       setState(() => _messages.add({'role': 'ai', 'text': reply}));
+      _persist();
       _scrollDown();
       _speak(reply);
     } catch (_) {
-      if (!mounted) return;
-      setState(() => _messages.add({'role': 'ai', 'text': 'Error de conexión'}));
+      if (!mounted || _chatId != sentId) return;
+      setState(() => _messages.add({'role': 'ai', 'text': _errorText}));
       _scrollDown();
       _orb.play('sad', ms: 2000);
       _toOverlay({'t': 'play', 'e': 'sad'});
@@ -189,10 +272,23 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  String _ago(int ms) {
+    final d = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(ms));
+    if (d.inMinutes < 1) return 'Ahora';
+    if (d.inMinutes < 60) return 'Hace ${d.inMinutes} min';
+    if (d.inHours < 24) return 'Hace ${d.inHours} h';
+    return 'Hace ${d.inDays} d';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      key: _scaffoldKey,
       backgroundColor: const Color(0xFF09090B),
+      endDrawer: _buildDrawer(),
+      onEndDrawerChanged: (open) {
+        if (open) _refreshDrawer();
+      },
       body: SafeArea(
         child: Column(
           children: [
@@ -233,6 +329,70 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  Widget _buildDrawer() {
+    return Drawer(
+      backgroundColor: const Color(0xFF0E0E11),
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 20, 20, 8),
+              child: Text(
+                'Chats',
+                style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.picture_in_picture_alt, color: Color(0xFF8A8A96)),
+              title: const Text('Orbe flotante', style: TextStyle(color: Colors.white)),
+              trailing: Switch(
+                value: _overlayOn,
+                onChanged: (_) => _toggleOverlay(),
+              ),
+              onTap: _toggleOverlay,
+            ),
+            const Divider(color: Color(0xFF26262C), height: 1),
+            Expanded(
+              child: _history.isEmpty
+                  ? const Center(
+                      child: Text(
+                        'Aún no hay chats',
+                        style: TextStyle(color: Color(0xFF8A8A96), fontSize: 15),
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: _history.length,
+                      itemBuilder: (context, i) {
+                        final c = _history[i];
+                        return ListTile(
+                          selected: c.id == _chatId,
+                          selectedTileColor: const Color(0xFF1C1C21),
+                          title: Text(
+                            c.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                          subtitle: Text(
+                            _ago(c.updated),
+                            style: const TextStyle(color: Color(0xFF8A8A96), fontSize: 12),
+                          ),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.delete_outline, color: Color(0xFF8A8A96), size: 20),
+                            onPressed: () => _deleteChat(c),
+                          ),
+                          onTap: () => _openChat(c),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildOrb() {
     return AnimatedAlign(
       duration: const Duration(milliseconds: 500),
@@ -255,18 +415,7 @@ class _ChatScreenState extends State<ChatScreen> {
         children: [
           IconButton(
             icon: const Icon(Icons.add, color: Colors.white, size: 28),
-            onPressed: () {
-              VoiceService.stop();
-              VoiceService.stopListening();
-              _orb.setSpeaking(false);
-              _orb.activity();
-              _toOverlay({'t': 'stop'});
-              setState(() {
-                _isChatMode = false;
-                _listening = false;
-                _messages.clear();
-              });
-            },
+            onPressed: _newChat,
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -285,7 +434,7 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
           IconButton(
             icon: const Icon(Icons.menu, color: Colors.white, size: 28),
-            onPressed: _toggleOverlay,
+            onPressed: () => _scaffoldKey.currentState?.openEndDrawer(),
           ),
         ],
       ),
@@ -304,13 +453,8 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
           SizedBox(height: 8),
           Text(
-            'Toca al personaje para hablar o escribe abajo',
+            'Toca al personaje para jugar o escribe abajo',
             style: TextStyle(color: Color(0xFF8A8A96), fontSize: 15),
-          ),
-          SizedBox(height: 4),
-          Text(
-            'toca para hablar',
-            style: TextStyle(color: Color(0xFF8A8A96), fontSize: 13),
           ),
         ],
       ),
