@@ -1,0 +1,98 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
+class ApiConfig {
+  static const String baseUrl = 'https://dixhub.one';
+  static const String apiKey = 'dix_free';
+  static const String chatPath = '/v1/chat';
+  static const String ttsPath = '/v1/tts';
+  static const Duration timeout = Duration(seconds: 60);
+}
+
+class TtsVoice {
+  final String id;
+  final String name;
+  const TtsVoice(this.id, this.name);
+}
+
+final List<TtsVoice> ttsVoices = List<TtsVoice>.generate(
+  10,
+  (i) => TtsVoice('voz${i + 1}', 'Voz ${i + 1}'),
+);
+
+class ApiService {
+  static String? token;
+
+  static Map<String, String> get _headers => {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ${token ?? ApiConfig.apiKey}',
+      };
+
+  static String _extract(dynamic d) {
+    if (d is String) return d;
+    if (d is Map) {
+      for (final k in ['reply', 'response', 'text', 'message', 'answer', 'result', 'content']) {
+        final v = d[k];
+        if (v is String && v.isNotEmpty) return v;
+        if (v is Map) {
+          final r = _extract(v);
+          if (r.isNotEmpty) return r;
+        }
+      }
+      final choices = d['choices'];
+      if (choices is List && choices.isNotEmpty) {
+        final r = _extract(choices.first);
+        if (r.isNotEmpty) return r;
+      }
+      final data = d['data'];
+      if (data != null) return _extract(data);
+    }
+    return '';
+  }
+
+  static Future<String> sendChat(List<Map<String, String>> messages) async {
+    final res = await http
+        .post(
+          Uri.parse('${ApiConfig.baseUrl}${ApiConfig.chatPath}'),
+          headers: _headers,
+          body: jsonEncode({'messages': messages}),
+        )
+        .timeout(ApiConfig.timeout);
+    if (res.statusCode != 200) {
+      throw Exception('Error ${res.statusCode}');
+    }
+    final reply = _extract(jsonDecode(utf8.decode(res.bodyBytes))).trim();
+    if (reply.isEmpty) throw Exception('Respuesta vacía');
+    return reply;
+  }
+
+  static Future<List<int>> textToSpeech(String text, String voiceId) async {
+    final res = await http
+        .post(
+          Uri.parse('${ApiConfig.baseUrl}${ApiConfig.ttsPath}'),
+          headers: _headers,
+          body: jsonEncode({'text': text, 'voice': voiceId}),
+        )
+        .timeout(ApiConfig.timeout);
+    if (res.statusCode != 200) {
+      throw Exception('Error ${res.statusCode}');
+    }
+    final type = res.headers['content-type'] ?? '';
+    if (type.contains('json')) {
+      final d = jsonDecode(utf8.decode(res.bodyBytes));
+      if (d is Map) {
+        final b64 = d['audio'] ?? d['base64'];
+        if (b64 is String && b64.isNotEmpty) {
+          return base64Decode(b64.contains(',') ? b64.split(',').last : b64);
+        }
+        final url = d['url'] ?? d['audio_url'];
+        if (url is String && url.isNotEmpty) {
+          final a = await http.get(Uri.parse(url)).timeout(ApiConfig.timeout);
+          if (a.statusCode == 200) return a.bodyBytes;
+        }
+      }
+      throw Exception('TTS sin audio');
+    }
+    return res.bodyBytes;
+  }
+}
