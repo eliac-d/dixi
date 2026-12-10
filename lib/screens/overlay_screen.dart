@@ -1,50 +1,79 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter_overlay_window/flutter_overlay_window.dart';
+import '../widgets/orb_controller.dart';
 import '../widgets/orb_widget.dart';
 
-class OverlayScreen extends StatelessWidget {
+class OverlayScreen extends StatefulWidget {
   const OverlayScreen({super.key});
 
   @override
+  State<OverlayScreen> createState() => _OverlayScreenState();
+}
+
+class _OverlayScreenState extends State<OverlayScreen> {
+  final OrbController _orb = OrbController();
+  StreamSubscription<dynamic>? _sub;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = FlutterOverlayWindow.overlayListener.listen(_onData);
+  }
+
+  void _onData(dynamic d) {
+    if (d is! Map) return;
+    final t = d['t'];
+    if (t == 'speak') {
+      final ms = d['ms'];
+      _orb.setSpeaking(true);
+      _orb.reactToText((d['text'] ?? '').toString(), speechMs: ms is num ? ms.toInt() : null);
+    } else if (t == 'stop') {
+      _orb.setSpeaking(false);
+    } else if (t == 'play') {
+      _orb.play((d['e'] ?? 'happy').toString());
+    }
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    _orb.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Center(
-        child: GestureDetector(
-          onTap: () => SystemNavigator.pop(),
-          child: Container(
-            width: 280,
-            padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1C1C21).withOpacity(0.95),
-              borderRadius: BorderRadius.circular(32),
-              border: Border.all(color: Colors.white12),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.5),
-                  blurRadius: 20,
-                  spreadRadius: 5,
-                )
-              ],
-            ),
-            child: const Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                OrbWidget(size: 80),
-                SizedBox(height: 16),
-                Text(
-                  'Escuchando...',
-                  style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600),
-                ),
-                SizedBox(height: 8),
-                Text(
-                  'Habla o escribe para continuar',
-                  style: TextStyle(color: Colors.grey, fontSize: 13),
-                ),
-              ],
+    return Material(
+      color: Colors.transparent,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final s = math.min(box.maxWidth, box.maxHeight) * 0.92;
+                return Center(child: OrbWidget(size: s, controller: _orb));
+              },
             ),
           ),
-        ),
+          Positioned(
+            top: 4,
+            right: 4,
+            child: GestureDetector(
+              onTap: () => FlutterOverlayWindow.closeOverlay(),
+              child: Container(
+                width: 28,
+                height: 28,
+                decoration: const BoxDecoration(
+                  color: Color(0xCC141417),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.close, color: Colors.white70, size: 16),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
