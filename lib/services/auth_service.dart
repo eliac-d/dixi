@@ -43,14 +43,14 @@ class AuthService {
     return prefs.getString(_tokenKey);
   }
 
-  static Future?> getSavedUser() async {
+  static Future getSavedUser() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_userKey);
     if (raw == null) return null;
-    return jsonDecode(raw) as Map<String, dynamic>;
+    return jsonDecode(raw) as Map;
   }
 
-  static Future> signInWithGoogle() async {
+  static Future signInWithGoogle() async {
     final GoogleSignInAccount? account = await _googleSignIn.signIn();
     if (account == null) {
       throw Exception('Inicio de sesión cancelado');
@@ -72,7 +72,7 @@ class AuthService {
       throw Exception('Error del servidor: ${response.statusCode}');
     }
 
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    final data = jsonDecode(response.body) as Map;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_tokenKey, data['api_token'] as String);
     await prefs.setString(_userKey, jsonEncode(data['user']));
