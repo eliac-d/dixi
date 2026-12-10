@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../widgets/orb_controller.dart';
 import '../widgets/orb_widget.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -10,17 +12,50 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> {
   final TextEditingController _controller = TextEditingController();
+  final ScrollController _scroll = ScrollController();
+  final OrbController _orb = OrbController();
   final List<Map<String, String>> _messages = [];
   bool _isChatMode = false;
+  Timer? _speakTimer;
+
+  @override
+  void dispose() {
+    _speakTimer?.cancel();
+    _controller.dispose();
+    _scroll.dispose();
+    _orb.dispose();
+    super.dispose();
+  }
+
+  void _speakFx(String text) {
+    final ms = text.length * 62;
+    _speakTimer?.cancel();
+    _orb.setSpeaking(true);
+    _orb.reactToText(text, speechMs: ms);
+    _speakTimer = Timer(Duration(milliseconds: ms), () => _orb.setSpeaking(false));
+  }
 
   void _sendMessage() {
-    if (_controller.text.trim().isEmpty) return;
+    final text = _controller.text.trim();
+    if (text.isEmpty) return;
+    const reply = '¡Hola! Soy Orbit. Esta respuesta es de prueba.';
     setState(() {
       _isChatMode = true;
-      _messages.add({'role': 'user', 'text': _controller.text.trim()});
-      _messages.add({'role': 'ai', 'text': '¡Hola! Soy Orbit. Esta respuesta es de prueba.'});
+      _messages.add({'role': 'user', 'text': text});
+      _messages.add({'role': 'ai', 'text': reply});
     });
     _controller.clear();
+    _orb.activity();
+    _speakFx(reply);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) {
+        _scroll.animateTo(
+          _scroll.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   @override
@@ -32,11 +67,51 @@ class _ChatScreenState extends State<ChatScreen> {
           children: [
             _buildTopBar(),
             Expanded(
-              child: _isChatMode ? _buildChatList() : _buildEmptyState(),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: _isChatMode ? _buildChatList() : const SizedBox.shrink(),
+                  ),
+                  if (!_isChatMode) _buildEmptyTexts(),
+                  if (_isChatMode)
+                    const Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: 130,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Color(0xFF09090B), Color(0x0009090B)],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  _buildOrb(),
+                ],
+              ),
             ),
             _buildComposer(),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildOrb() {
+    return AnimatedAlign(
+      duration: const Duration(milliseconds: 500),
+      curve: Curves.easeInOutCubic,
+      alignment: _isChatMode ? Alignment.topCenter : const Alignment(0, -0.35),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(end: _isChatMode ? 92 : 150),
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.easeInOutCubic,
+        builder: (context, s, _) => OrbWidget(size: s, controller: _orb),
       ),
     );
   }
@@ -50,6 +125,9 @@ class _ChatScreenState extends State<ChatScreen> {
           IconButton(
             icon: const Icon(Icons.add, color: Colors.white, size: 28),
             onPressed: () {
+              _speakTimer?.cancel();
+              _orb.setSpeaking(false);
+              _orb.activity();
               setState(() {
                 _isChatMode = false;
                 _messages.clear();
@@ -80,34 +158,36 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  Widget _buildEmptyState() {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        const OrbWidget(size: 140),
-        const SizedBox(height: 24),
-        const Text(
-          '¿En qué te ayudo?',
-          style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Toca al personaje para hablar o escribe abajo',
-          style: TextStyle(color: Color(0xFF8A8A96), fontSize: 15),
-        ),
-        const SizedBox(height: 4),
-        const Text(
-          'toca para hablar',
-          style: TextStyle(color: Color(0xFF8A8A96), fontSize: 13),
-        ),
-      ],
+  Widget _buildEmptyTexts() {
+    return const Align(
+      alignment: Alignment(0, 0.18),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '¿En qué te ayudo?',
+            style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold),
+          ),
+          SizedBox(height: 8),
+          Text(
+            'Toca al personaje para hablar o escribe abajo',
+            style: TextStyle(color: Color(0xFF8A8A96), fontSize: 15),
+          ),
+          SizedBox(height: 4),
+          Text(
+            'toca para hablar',
+            style: TextStyle(color: Color(0xFF8A8A96), fontSize: 13),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildChatList() {
     return ListView.builder(
+      controller: _scroll,
       itemCount: _messages.length,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      padding: const EdgeInsets.fromLTRB(20, 110, 20, 10),
       itemBuilder: (context, index) {
         final msg = _messages[index];
         final isUser = msg['role'] == 'user';
@@ -164,6 +244,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   border: InputBorder.none,
                   isDense: true,
                 ),
+                onChanged: (_) => _orb.activity(),
                 onSubmitted: (_) => _sendMessage(),
               ),
             ),
