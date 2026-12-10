@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'screens/assistant_sheet.dart';
 import 'screens/chat_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/overlay_screen.dart';
@@ -7,8 +8,11 @@ import 'services/permission_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await PermissionService.requestAll();
-  runApp(const OrbitApp());
+  final route = WidgetsBinding.instance.platformDispatcher.defaultRouteName;
+  if (route != '/assistant') {
+    await PermissionService.requestAll();
+  }
+  runApp(OrbitApp(initialRoute: route));
 }
 
 @pragma('vm:entry-point')
@@ -23,10 +27,25 @@ void overlayMain() {
 }
 
 class OrbitApp extends StatelessWidget {
-  const OrbitApp({super.key});
+  final String initialRoute;
+
+  const OrbitApp({super.key, required this.initialRoute});
 
   @override
   Widget build(BuildContext context) {
+    if (initialRoute == '/assistant') {
+      return MaterialApp(
+        title: 'Orbit',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          brightness: Brightness.dark,
+          scaffoldBackgroundColor: Colors.transparent,
+          canvasColor: Colors.transparent,
+        ),
+        home: const AssistantSheet(),
+      );
+    }
+
     return MaterialApp(
       title: 'Orbit',
       debugShowCheckedModeBanner: false,
