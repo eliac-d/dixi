@@ -31,6 +31,7 @@ class VoiceService {
     String text, {
     void Function(int ms)? onStart,
     VoidCallback? onEnd,
+    void Function(String error)? onError,
   }) async {
     final spoken = clean(text);
     if (spoken.isEmpty) {
@@ -42,19 +43,19 @@ class VoiceService {
     try {
       final bytes = await ApiService.textToSpeech(spoken, voice.id);
       if (my != _token) return;
-      final Future<Duration?> duration = _player.onDurationChanged.first
-          .timeout(const Duration(seconds: 3))
-          .then<Duration?>((d) => d)
-          .catchError((_) => null);
       _completeSub = _player.onPlayerComplete.listen((_) {
         if (my == _token) onEnd?.call();
       });
-      await _player.play(BytesSource(Uint8List.fromList(bytes)));
+      await _player.play(
+        BytesSource(Uint8List.fromList(bytes), mimeType: 'audio/mpeg'),
+      );
       if (my != _token) return;
-      final d = await duration;
-      onStart?.call(d?.inMilliseconds ?? spoken.length * 62);
-    } catch (_) {
-      if (my == _token) onEnd?.call();
+      onStart?.call(spoken.length * 62);
+    } catch (e) {
+      if (my == _token) {
+        onEnd?.call();
+        onError?.call(e.toString().replaceFirst('Exception: ', ''));
+      }
     }
   }
 
