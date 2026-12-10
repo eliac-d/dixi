@@ -23,16 +23,13 @@ final List<TtsVoice> ttsVoices = List<TtsVoice>.generate(
 class ApiService {
   static String? token;
 
-  static Future> _getHeaders() async {
+  static Future<String> _getToken() async {
     final activeToken = token ?? await AuthService.getToken();
     if (activeToken == null || activeToken.isEmpty) {
       throw Exception('Usuario no autenticado');
     }
     token = activeToken;
-    return {
-      'Content-Type': 'application/json',
-      'Authorization': 'Bearer $activeToken',
-    };
+    return activeToken;
   }
 
   static String _extract(dynamic d) {
@@ -57,9 +54,13 @@ class ApiService {
     return '';
   }
 
-  static Future<String> sendChat(List> messages) async {
-    final headers = await _getHeaders();
-    final lastMessage = messages.isNotEmpty ? (messages.last['content'] ?? '') : '';
+  static Future<String> sendChat(List messages) async {
+    final activeToken = await _getToken();
+    final headers = {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $activeToken',
+    };
+    final lastMessage = messages.isNotEmpty ? (messages.last['content'] ?? '').toString() : '';
     final res = await http
         .post(
           Uri.parse('${ApiConfig.baseUrl}${ApiConfig.chatPath}'),
@@ -76,7 +77,11 @@ class ApiService {
   }
 
   static Future<List<int>> textToSpeech(String text, String voiceId) async {
-    final headers = await _getHeaders();
+    final activeToken = await _getToken();
+    final headers = {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $activeToken',
+    };
     final res = await http
         .post(
           Uri.parse('${ApiConfig.baseUrl}${ApiConfig.ttsPath}'),
