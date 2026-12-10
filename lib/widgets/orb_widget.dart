@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'orb_controller.dart';
 
@@ -18,6 +19,7 @@ class _OrbWidgetState extends State<OrbWidget> with SingleTickerProviderStateMix
   late bool _own;
   late final Ticker _ticker;
   Duration _last = Duration.zero;
+  Size _screen = const Size(360, 800);
 
   @override
   void initState() {
@@ -27,9 +29,20 @@ class _OrbWidgetState extends State<OrbWidget> with SingleTickerProviderStateMix
     _ticker = createTicker(_onTick)..start();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _screen = MediaQuery.sizeOf(context);
+  }
+
   void _onTick(Duration d) {
     final dt = (d - _last).inMicroseconds / 1000000.0;
     _last = d;
+    final ro = context.findRenderObject();
+    if (ro is RenderBox && ro.attached && ro.hasSize) {
+      _c.center = ro.localToGlobal(ro.size.center(Offset.zero));
+    }
+    _c.screen = _screen;
     _c.tick(dt);
   }
 
@@ -80,11 +93,68 @@ class _OrbPainter extends CustomPainter {
     return p;
   }
 
-  void _eye(Canvas canvas, double w, OrbFace f, double s, double open, Color eyeColor, Paint black) {
-    final ew = f.ew * w;
-    final eh = math.max(f.eh * w * open, w * 0.016);
-    final cx = s * f.sp * w + f.lx * w;
-    final cy = (f.ey + f.ly) * w;
+  static Path _diamond(double x, double y, double r) {
+    return Path()
+      ..moveTo(x, y - r)
+      ..lineTo(x + r, y)
+      ..lineTo(x, y + r)
+      ..lineTo(x - r, y)
+      ..close();
+  }
+
+  static Path _triangle(double x, double y, double r) {
+    return Path()
+      ..moveTo(x, y - r)
+      ..lineTo(x + r, y + r * 0.8)
+      ..lineTo(x - r, y + r * 0.8)
+      ..close();
+  }
+
+  static Path _drop(double x, double y, double r) {
+    return Path()
+      ..moveTo(x, y - r * 2.2)
+      ..cubicTo(x + r * 0.2, y - r * 1.2, x + r, y - r * 0.5, x + r, y + r * 0.3)
+      ..arcToPoint(Offset(x - r, y + r * 0.3), radius: Radius.circular(r), clockwise: true)
+      ..cubicTo(x - r, y - r * 0.5, x - r * 0.2, y - r * 1.2, x, y - r * 2.2)
+      ..close();
+  }
+
+  static Path _star(double x, double y, double r) {
+    return Path()
+      ..moveTo(x, y - r)
+      ..quadraticBezierTo(x, y, x + r, y)
+      ..quadraticBezierTo(x, y, x, y + r)
+      ..quadraticBezierTo(x, y, x - r, y)
+      ..quadraticBezierTo(x, y, x, y - r)
+      ..close();
+  }
+
+  void _glyph(Canvas canvas, String text, Offset pos, double size, Color color) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(color: color, fontSize: size, fontWeight: FontWeight.w800),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, pos - Offset(tp.width / 2, tp.height / 2));
+  }
+
+  void _eye(
+    Canvas canvas,
+    double w,
+    OrbFace f,
+    double s,
+    double open,
+    Color eyeColor,
+    Paint black,
+    double ox,
+    double oy,
+  ) {
+    final ew = f.ew * w * (1 + c.notice * 0.08);
+    final eh = math.max(f.eh * w * open * (1 + c.notice * 0.12), w * 0.016);
+    final cx = ox + s * f.sp * w + f.lx * w;
+    final cy = oy + (f.ey + f.ly) * w;
     final heart = f.heart.clamp(0.0, 1.0).toDouble();
     if (heart < 0.99) {
       final rect = Rect.fromCenter(center: Offset(cx, cy), width: ew, height: eh);
@@ -130,6 +200,121 @@ class _OrbPainter extends CustomPainter {
     }
   }
 
+  void _brow(Canvas canvas, double w, OrbFace f, double s, double ox, double oy) {
+    final a = f.bo.clamp(0.0, 1.0).toDouble();
+    if (a < 0.02) return;
+    final dy = s < 0 ? f.byl : f.byr;
+    final ang = s < 0 ? f.bal : f.bar;
+    final cx = ox * 0.7 + s * f.sp * w;
+    final cy = (-0.125 + f.ey * 0.5 + dy) * w + oy * 0.6;
+    final bw = w * 0.15;
+    final bh = w * 0.03;
+    canvas.save();
+    canvas.translate(cx, cy);
+    canvas.rotate(ang);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset.zero, width: bw, height: bh),
+        Radius.circular(bh / 2),
+      ),
+      Paint()..color = Colors.white.withAlpha((a * 255).round()),
+    );
+    canvas.restore();
+  }
+
+  void _tear(Canvas canvas, double w, OrbFace f, double s, double ox, double oy) {
+    final a = f.tear.clamp(0.0, 1.0).toDouble();
+    if (a < 0.02) return;
+    final d = (c.time * 0.55 + (s < 0 ? 0.0 : 0.37)) % 1.0;
+    final x = ox + s * f.sp * w;
+    final y0 = oy + (f.ey + f.ly) * w + f.eh * w * 0.45;
+    final y = y0 + d * w * 0.07;
+    final alpha = (a * (1 - d * d) * 255).round().clamp(0, 255);
+    canvas.drawPath(_drop(x, y, w * 0.022), Paint()..color = const Color(0xFF9FD0FF).withAlpha(alpha));
+  }
+
+  void _symbols(Canvas canvas, double w, double vx, double vy) {
+    final stroke = Paint()
+      ..color = Colors.white.withAlpha(180)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.012;
+    final fill = Paint()..color = Colors.white.withAlpha(180);
+    final r = w * 0.028;
+    final y = vy - w * 0.155;
+    for (var i = 0; i < 4; i++) {
+      final x = vx + (i - 1.5) * w * 0.09;
+      final center = Offset(x, y);
+      switch (c.symbols[i]) {
+        case 0:
+          canvas.drawCircle(center, r, stroke);
+          break;
+        case 1:
+          canvas.drawCircle(center, r * 0.8, fill);
+          break;
+        case 2:
+          canvas.drawPath(_diamond(x, y, r), fill);
+          break;
+        case 3:
+          canvas.drawPath(_diamond(x, y, r), stroke);
+          break;
+        case 4:
+          canvas.drawArc(Rect.fromCircle(center: center, radius: r), math.pi / 2, math.pi, true, fill);
+          break;
+        case 5:
+          canvas.drawArc(Rect.fromCircle(center: center, radius: r), -math.pi / 2, math.pi, true, fill);
+          break;
+        case 6:
+          canvas.drawRect(Rect.fromCenter(center: center, width: r * 1.7, height: r * 1.7), stroke);
+          break;
+        default:
+          canvas.drawPath(_triangle(x, y, r), fill);
+      }
+    }
+  }
+
+  void _particles(Canvas canvas, Size size, double w) {
+    for (final p in c.particles) {
+      if (p.age < 0) continue;
+      final t = (p.age / p.life).clamp(0.0, 1.0).toDouble();
+      final a = (math.sin(t * math.pi) * 1.5).clamp(0.0, 1.0).toDouble();
+      final grow = t < 0.2 ? t / 0.2 : 1.0;
+      final r = p.size * w * (0.45 + 0.55 * grow);
+      final pos = Offset(size.width / 2 + p.x * w, size.height / 2 + p.y * w);
+      final alpha = (a * 255).round();
+      switch (p.kind) {
+        case 'heart':
+          canvas.drawPath(_heart(pos.dx, pos.dy, r * 2.4), Paint()..color = const Color(0xFFFF78AA).withAlpha(alpha));
+          break;
+        case 'exclaim':
+          _glyph(canvas, '!', pos, r * 3.2, const Color(0xFFFFD86B).withAlpha(alpha));
+          break;
+        case 'question':
+          _glyph(canvas, '?', pos, r * 3.2, const Color(0xFF9DB8FF).withAlpha(alpha));
+          break;
+        case 'note':
+          _glyph(canvas, '♪', pos, r * 3.0, Colors.white.withAlpha(alpha));
+          break;
+        case 'sweat':
+          canvas.drawPath(_drop(pos.dx, pos.dy, r * 0.9), Paint()..color = const Color(0xFF9FD0FF).withAlpha(alpha));
+          break;
+        case 'spark':
+          canvas.drawPath(_star(pos.dx, pos.dy, r * 1.5), Paint()..color = const Color(0xFFFFE08A).withAlpha(alpha));
+          break;
+        case 'anger':
+          final rr = r * (1 + 0.18 * math.sin(c.time * 22));
+          final paint = Paint()
+            ..color = const Color(0xFFFF5A5A).withAlpha(alpha)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = w * 0.016
+            ..strokeCap = StrokeCap.round;
+          for (var k = 0; k < 4; k++) {
+            canvas.drawArc(Rect.fromCircle(center: pos, radius: rr), k * math.pi / 2 + 0.3, math.pi / 2 - 0.6, false, paint);
+          }
+          break;
+      }
+    }
+  }
+
   void _zzz(Canvas canvas, Size size, double w, OrbFace f) {
     for (var i = 0; i < 3; i++) {
       final phase = (c.time * 0.4 + i / 3) % 1.0;
@@ -155,14 +340,20 @@ class _OrbPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final f = c.face;
-    final w = size.width * 0.84;
+    final w = size.width * 0.8;
     final tint = f.tint.clamp(0.0, 1.0).toDouble();
     final black = Paint()..color = const Color(0xFF000000);
     final eyeColor = Color.lerp(Colors.white, const Color(0xFFFF8A7A), tint * 0.8)!;
+    final gx = c.lookX;
+    final gy = c.lookY;
+    final talk = 1 - c.level * 0.2;
 
     canvas.save();
-    canvas.translate(size.width / 2 + c.shakeX * w, size.height / 2 + c.offsetY * w);
-    canvas.rotate(f.tilt);
+    canvas.translate(
+      size.width / 2 + (c.shakeX + gx * 0.024) * w,
+      size.height / 2 + (c.offsetY + gy * 0.016) * w,
+    );
+    canvas.rotate(f.tilt + c.tiltExtra + c.sway + gx * 0.06);
     canvas.scale(c.scaleX, c.scaleY);
 
     final body = Rect.fromCenter(center: Offset.zero, width: w, height: w * 0.92);
@@ -182,21 +373,32 @@ class _OrbPainter extends CustomPainter {
         ).createShader(body),
     );
 
+    final vx = gx * 0.035 * w;
+    final vy = w * 0.012 + gy * 0.022 * w;
     canvas.drawRRect(
       RRect.fromRectXY(
-        Rect.fromCenter(center: Offset(0, w * 0.012), width: w * 0.74, height: w * 0.45),
+        Rect.fromCenter(center: Offset(vx, vy), width: w * 0.74, height: w * 0.45),
         w * 0.27,
         w * 0.225,
       ),
       black,
     );
 
-    _eye(canvas, w, f, -1, f.cl * c.blink, eyeColor, black);
-    _eye(canvas, w, f, 1, f.cr * c.blink, eyeColor, black);
+    final ox = gx * 0.095 * w;
+    final oy = gy * 0.062 * w;
+    _eye(canvas, w, f, -1, f.cl * c.blink * talk, eyeColor, black, ox, oy);
+    _eye(canvas, w, f, 1, f.cr * c.blink * talk, eyeColor, black, ox, oy);
+    _brow(canvas, w, f, -1, ox, oy);
+    _brow(canvas, w, f, 1, ox, oy);
+    _tear(canvas, w, f, -1, ox, oy);
+    _tear(canvas, w, f, 1, ox, oy);
+
+    if (c.phase == OrbPhase.thinking) _symbols(canvas, w, vx, vy);
 
     canvas.restore();
 
     if (f.zz > 0.02) _zzz(canvas, size, w, f);
+    if (c.particles.isNotEmpty) _particles(canvas, size, w);
   }
 
   @override
