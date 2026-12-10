@@ -23,7 +23,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scroll = ScrollController();
   final OrbController _orb = OrbController();
-  final List> _messages = [];
+  final List _messages = [];
   List<ChatConversation> _history = [];
   String? _chatId;
   bool _isChatMode = false;
@@ -46,7 +46,7 @@ class _ChatScreenState extends State<ChatScreen> {
     super.dispose();
   }
 
-  Future<void> _toOverlay(Map<String, dynamic> data) async {
+  Future<void> _toOverlay(Map data) async {
     try {
       if (await FlutterOverlayWindow.isActive()) {
         await FlutterOverlayWindow.shareData(data);
@@ -96,14 +96,19 @@ class _ChatScreenState extends State<ChatScreen> {
     final first = _messages.firstWhere(
       (m) => m['role'] == 'user',
       orElse: () => _messages.first,
-    )['text']!;
+    )['text'].toString();
     final title = first.length > 40 ? '${first.substring(0, 40)}…' : first;
     await ChatStore.save(
       ChatConversation(
         id: _chatId!,
         title: title,
         updated: DateTime.now().millisecondsSinceEpoch,
-        messages: _messages.map((m) => Map<String, String>.from(m)).toList(),
+        messages: _messages
+            .map((m) => {
+                  'role': (m['role'] ?? '').toString(),
+                  'text': (m['text'] ?? '').toString(),
+                })
+            .toList(),
       ),
     );
   }
@@ -171,7 +176,12 @@ class _ChatScreenState extends State<ChatScreen> {
       _listening = false;
       _messages
         ..clear()
-        ..addAll(c.messages.map((m) => Map<String, String>.from(m)));
+        ..addAll(
+          c.messages.map((m) => {
+                'role': (m['role'] ?? '').toString(),
+                'text': (m['text'] ?? '').toString(),
+              }),
+        );
     });
     Navigator.pop(context);
     _scrollDown();
@@ -265,7 +275,7 @@ class _ChatScreenState extends State<ChatScreen> {
           .where((m) => m['text'] != _errorText)
           .map((m) => {
                 'role': m['role'] == 'ai' ? 'assistant' : 'user',
-                'content': m['text']!,
+                'content': m['text'].toString(),
               })
           .toList();
       final reply = await ApiService.sendChat(history);
@@ -554,7 +564,7 @@ class _ChatScreenState extends State<ChatScreen> {
       itemBuilder: (context, index) {
         final msg = _messages[index];
         final isUser = msg['role'] == 'user';
-        final fullText = msg['text']!;
+        final fullText = msg['text'].toString();
         final isAnimating = !isUser && _animatingIndex == index;
         final shownText = isAnimating ? _animatedText : fullText;
 
