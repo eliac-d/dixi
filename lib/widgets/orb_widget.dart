@@ -9,38 +9,61 @@ class OrbWidget extends StatefulWidget {
 }
 
 class _OrbWidgetState extends State<OrbWidget> with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
+  late AnimationController _breathController;
   late Animation<double> _scaleAnimation;
+  late AnimationController _blinkController;
+  late Animation<double> _blinkAnimation;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
+    _breathController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 4),
     )..repeat(reverse: true);
 
     _scaleAnimation = Tween<double>(begin: 1.0, end: 1.03).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+      CurvedAnimation(parent: _breathController, curve: Curves.easeInOut),
     );
+
+    _blinkController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 150),
+    );
+
+    _blinkAnimation = Tween<double>(begin: 1.0, end: 0.1).animate(
+      CurvedAnimation(parent: _blinkController, curve: Curves.easeInOut),
+    );
+
+    _startBlinking();
+  }
+
+  void _startBlinking() async {
+    while (mounted) {
+      await Future.delayed(const Duration(seconds: 4));
+      if (!mounted) return;
+      await _blinkController.forward();
+      await _blinkController.reverse();
+    }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _breathController.dispose();
+    _blinkController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: _scaleAnimation,
+      animation: Listenable.merge([_scaleAnimation, _blinkAnimation]),
       builder: (context, child) {
         return Transform.scale(
           scale: _scaleAnimation.value,
           child: CustomPaint(
             size: Size(widget.size, widget.size * 1.1),
-            painter: OrbPainter(),
+            painter: OrbPainter(blinkValue: _blinkAnimation.value),
           ),
         );
       },
@@ -49,6 +72,9 @@ class _OrbWidgetState extends State<OrbWidget> with SingleTickerProviderStateMix
 }
 
 class OrbPainter extends CustomPainter {
+  final double blinkValue;
+  OrbPainter({required this.blinkValue});
+
   @override
   void paint(Canvas canvas, Size size) {
     final paintWhite = Paint()..color = Colors.white;
@@ -68,7 +94,7 @@ class OrbPainter extends CustomPainter {
     canvas.drawOval(visorRect, paintBlack);
 
     final eyeWidth = radius * 0.15;
-    final eyeHeight = radius * 0.35;
+    final eyeHeight = radius * 0.35 * blinkValue;
     final eyeOffset = radius * 0.35;
 
     canvas.drawOval(
@@ -90,5 +116,5 @@ class OrbPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant OrbPainter oldDelegate) => oldDelegate.blinkValue != blinkValue;
 }
