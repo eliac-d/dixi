@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'orb_data.dart';
 
 class OrbFace {
   static const List<String> keys = [
@@ -104,7 +105,24 @@ class OrbLibrary {
   static Future<OrbLibrary> load([String path = 'assets/orb_expressions.json']) async {
     final cached = _cache;
     if (cached != null) return cached;
-    final j = jsonDecode(await rootBundle.loadString(path)) as Map<String, dynamic>;
+    String raw;
+    try {
+      raw = await rootBundle.loadString(path);
+    } catch (_) {
+      raw = orbDefaultJson;
+    }
+    OrbLibrary lib;
+    try {
+      lib = _parse(raw);
+    } catch (e) {
+      debugPrint('Orb: JSON inválido, usando el integrado: $e');
+      lib = _parse(orbDefaultJson);
+    }
+    return _cache = lib;
+  }
+
+  static OrbLibrary _parse(String raw) {
+    final j = jsonDecode(raw) as Map<String, dynamic>;
     final faces = <String, OrbFace>{};
     ((j['faces'] as Map<String, dynamic>?) ?? {}).forEach((k, v) {
       faces[k] = OrbFace.fromMap(Map<String, dynamic>.from(v as Map));
@@ -123,7 +141,7 @@ class OrbLibrary {
     ((j['settings'] as Map<String, dynamic>?) ?? {}).forEach((k, v) {
       if (v is num) settings[k] = v.toDouble();
     });
-    return _cache = OrbLibrary._(faces, idle, rules, settings);
+    return OrbLibrary._(faces, idle, rules, settings);
   }
 
   OrbFace face(String n) => faces[n] ?? faces['neutral'] ?? neutralFace;
@@ -175,7 +193,7 @@ class OrbController extends ChangeNotifier {
   double _shake = 0;
   double _blinkIn = 2.5;
   double _blinkP = -1;
-  double _idleIn = 5;
+  double _idleIn = 2;
   double _cueClock = 0;
   bool _cueText = false;
   bool _disposed = false;
@@ -184,13 +202,18 @@ class OrbController extends ChangeNotifier {
   OrbController() {
     OrbLibrary.load().then((l) {
       if (!_disposed) lib = l;
-    }).catchError((Object _) {});
+    }).catchError((Object e) {
+      debugPrint('Orb: $e');
+    });
   }
 
   double get offsetY =>
       face.oy + _bounceY + math.sin(time * 1.1) * 0.004 + (speaking ? math.sin(time * 13) * 0.005 : 0.0);
   double get scaleX => face.sx * breath * (1 + _bounceY * 0.3);
   double get scaleY => face.sy * breath * (1 - _bounceY * 0.5);
+  double get driftX => asleep ? 0.0 : (math.sin(time * 0.9) * 0.010 + math.sin(time * 2.3) * 0.004) * (furious ? 0.2 : 1.0);
+  double get driftY => asleep ? 0.0 : (math.sin(time * 0.7 + 1.0) * 0.006 + math.sin(time * 1.9) * 0.002) * (furious ? 0.2 : 1.0);
+  double get sway => asleep ? 0.0 : math.sin(time * 0.6) * 0.025;
 
   double _s(String k, double d) => lib?.settings[k] ?? d;
 
@@ -331,7 +354,7 @@ class OrbController extends ChangeNotifier {
         anger < 0.25) {
       _idleIn -= dt;
       if (_idleIn <= 0) {
-        _idleIn = 4 + _rng.nextDouble() * 5;
+        _idleIn = 2.5 + _rng.nextDouble() * 3.5;
         _setCues([_Cue(0, 1.2 + _rng.nextDouble(), l.idle[_rng.nextInt(l.idle.length)])], false);
         if (_rng.nextDouble() < 0.3) _bounceV = -0.9;
       }
