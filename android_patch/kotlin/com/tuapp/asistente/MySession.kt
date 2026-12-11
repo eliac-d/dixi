@@ -231,10 +231,16 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             setTextColor(Color.parseColor("#EAEBF2"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setLineSpacing(dpf(3f), 1.0f)
+            setPadding(dp(8), dp(6), dp(8), dp(10))
         }
         replyScroll = MaxHeightScrollView(context, dp(MAX_REPLY_HEIGHT_DP)).apply {
             visibility = View.GONE
             isVerticalScrollBarEnabled = true
+            background = GradientDrawable().apply {
+                cornerRadius = dpf(16f)
+                setColor(Color.parseColor("#14FFFFFF"))
+            }
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             addView(
                 replyText,
                 FrameLayout.LayoutParams(
@@ -344,7 +350,8 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         val imeBottom = insets.getInsets(WindowInsets.Type.ime()).bottom
         val navBottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
-        cardContainer.translationY = -maxOf(0, imeBottom - navBottom).toFloat()
+        val targetY = -maxOf(0, imeBottom - navBottom).toFloat()
+        cardContainer.translationY = targetY
     }
 
     private fun updateSendButton(enabled: Boolean) {
@@ -657,12 +664,11 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         cancelTyping()
         replyText.text = ""
         replyScroll.animate().cancel()
-        replyScroll.alpha = 0f
-        replyScroll.translationY = dpf(8f)
         replyScroll.visibility = View.VISIBLE
+        replyScroll.alpha = 0f
         replyScroll.animate()
-            .alpha(1f).translationY(0f)
-            .setDuration(160)
+            .alpha(1f)
+            .setDuration(220)
             .setInterpolator(DecelerateInterpolator())
             .start()
 
