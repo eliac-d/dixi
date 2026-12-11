@@ -143,7 +143,7 @@ class OrbLibrary {
     try {
       lib = _parse(raw);
     } catch (e) {
-      debugPrint('Orb: JSON inválido, usando el integrado: $e');
+      debugPrint('Orb: $e');
       lib = _parse(orbDefaultJson);
     }
     return _cache = lib;
@@ -203,9 +203,9 @@ class OrbLibrary {
 
 class OrbController extends ChangeNotifier {
   static const List<List<double>> _spots = [
-    [-1, -0.8], [1, -0.8], [-1, 0.8], [1, 0.8],
-    [-1, 0.1], [1, 0.1], [0, -0.9], [0, 0.9],
-    [-0.8, 0.7], [0.8, 0.7], [0, 0.7], [-0.6, 0.5], [0.6, 0.5], [0, 0],
+    [-0.9, -0.55], [0.9, -0.55], [-0.9, 0.35], [0.9, 0.35],
+    [-0.95, 0.0], [0.95, 0.0], [0.0, -0.65], [0.0, 0.35],
+    [-0.65, 0.25], [0.65, 0.25], [0.0, 0.0],
   ];
 
   static const Map<String, String> _emotes = {
@@ -258,7 +258,7 @@ class OrbController extends ChangeNotifier {
   double _pop = 0;
   double _blinkIn = 2.5;
   double _blinkP = -1;
-  double _idleIn = 1.2;
+  double _idleIn = 1.0;
   double _cueClock = 0;
   double _symT = 0;
   double _speakLookIn = 0;
@@ -270,7 +270,7 @@ class OrbController extends ChangeNotifier {
   double _jvy = 0;
   double _jtx = 0;
   double _jty = 0;
-  double _jIn = 0.6;
+  double _jIn = 0.5;
   double _gtx = 0;
   double _gty = 0;
   double _gvx = 0;
@@ -297,7 +297,7 @@ class OrbController extends ChangeNotifier {
   double get lookY => gazeY + _jy;
 
   double get offsetY =>
-      face.oy + _bounceY + math.sin(time * 1.1) * 0.004 + (speaking ? math.sin(time * 13) * 0.005 : 0.0);
+      face.oy + _bounceY + math.sin(time * 1.4) * 0.006 + (speaking ? math.sin(time * 13) * 0.005 : 0.0);
   double get scaleX => face.sx * breath * (1 + _bounceY * 0.3 + level * 0.03 - _pop * 0.035);
   double get scaleY => face.sy * breath * (1 - _bounceY * 0.5 + level * 0.045 + _pop * 0.06);
 
@@ -364,7 +364,7 @@ class OrbController extends ChangeNotifier {
   void _onCueStart(String name) {
     _pop = 1;
     final k = _emotes[name];
-    if (k != null && _rng.nextDouble() < 0.9) _spawn(k);
+    if (k != null && _rng.nextDouble() < 0.85) _spawn(k);
   }
 
   void _wake() {
@@ -372,7 +372,7 @@ class OrbController extends ChangeNotifier {
     idleFor = 0;
     _wokeAt = time;
     _cancelScript();
-    _cue('surprised', 0.9);
+    _cue('surprised', 0.8);
     _bounceV = -1.8;
   }
 
@@ -382,8 +382,8 @@ class OrbController extends ChangeNotifier {
       _gtx = s[0];
       _gty = s[1];
     } else {
-      _gtx = _rng.nextDouble() * 2 - 1;
-      _gty = _rng.nextDouble() * 1.3 - 0.6;
+      _gtx = _rng.nextDouble() * 1.8 - 0.9;
+      _gty = _rng.nextDouble() * 1.0 - 0.6;
     }
   }
 
@@ -399,77 +399,70 @@ class OrbController extends ChangeNotifier {
     final r = _rng.nextDouble();
     if (r < 0.16) {
       _pickGaze();
-    } else if (r < 0.23) {
-      _cue('sarcastic', 1.9);
-      _gtx = (0.6 + _rng.nextDouble() * 0.3) * _side();
-      _gty = -0.1;
-    } else if (r < 0.30) {
+    } else if (r < 0.24) {
+      _cue('curious', 1.6);
+      _gtx = (0.55 + _rng.nextDouble() * 0.35) * _side();
+      _gty = -0.35;
+    } else if (r < 0.33) {
       _cue('happy', 1.5);
       _bounceV = -1.9;
-    } else if (r < 0.34) {
+    } else if (r < 0.39) {
       _wiggle = 1;
-    } else if (r < 0.38) {
-      _bounceV = 0.9;
-    } else if (r < 0.44) {
-      _cue('curious', 1.7);
-      _gtx = (_rng.nextDouble() - 0.5) * 1.2;
-      _gty = -0.45;
-    } else if (r < 0.47) {
-      _cue('sleepy', 1.4);
       _gtx = 0;
-      _gty = 0.5;
-    } else if (r < 0.51) {
-      _cue('surprised', 0.9);
-      _bounceV = -1.2;
-    } else if (r < 0.56) {
-      _cue('love', 1.8);
-    } else if (r < 0.60) {
+      _gty = -0.1;
+    } else if (r < 0.45) {
+      _bounceV = -1.5;
+      _after(0.28, () => _bounceV = -1.2);
+    } else if (r < 0.52) {
       _cue('wink', 1.1);
-      _bounceV = 0.9;
-    } else if (r < 0.64) {
+      _bounceV = 0.8;
+      _gtx = 0.2 * _side();
+      _gty = -0.05;
+    } else if (r < 0.59) {
       _cue('laugh', 1.4);
       _bounceV = -1.9;
-    } else if (r < 0.70) {
-      _gtx = -1;
-      _gty = -0.1;
-      _after(0.7, () {
-        _gtx = 1;
-        _gty = -0.1;
-      });
-      _after(1.4, () {
-        _gtx = 0;
-        _gty = -0.8;
-      });
-      _after(2.1, () {
-        _gtx = 0;
-        _gty = 0;
-      });
-    } else if (r < 0.75) {
-      _gtx = 0.9 * _side();
-      _gty = 0.1;
+    } else if (r < 0.66) {
+      _cue('hum', 2.0);
+      _gtx = 0.35 * _side();
+      _gty = -0.25;
       _after(0.9, () {
-        _gtx = 0;
-        _gty = 0;
-        _cue('surprised', 0.8);
-        _bounceV = -1.4;
-      });
-    } else if (r < 0.79) {
-      _cue('scared', 1.3);
-    } else if (r < 0.84) {
-      _cue('hum', 2.2);
-      _gtx = 0.3 * _side();
-      _gty = -0.2;
-    } else if (r < 0.89) {
-      _cue('drowsy', 2.4);
-      _gtx = -0.5 * _side();
-      _gty = 0.55;
-      _after(1.2, () {
         _gtx = -_gtx;
       });
-    } else if (r < 0.95) {
+    } else if (r < 0.72) {
+      _cue('sarcastic', 1.6);
+      _gtx = (0.65 + _rng.nextDouble() * 0.25) * _side();
+      _gty = -0.05;
+    } else if (r < 0.78) {
+      _cue('love', 1.7);
+      _bounceV = -1.3;
+    } else if (r < 0.85) {
+      _gtx = -0.9;
+      _gty = -0.1;
+      _after(0.55, () {
+        _gtx = 0.9;
+        _gty = -0.1;
+      });
+      _after(1.1, () {
+        _gtx = 0;
+        _gty = -0.5;
+      });
+      _after(1.7, () {
+        _gtx = 0;
+        _gty = 0;
+      });
+    } else if (r < 0.92) {
+      _gtx = 0.85 * _side();
+      _gty = 0.05;
+      _after(0.75, () {
+        _gtx = 0;
+        _gty = 0;
+        _cue('surprised', 0.75);
+        _bounceV = -1.5;
+      });
+    } else if (r < 0.97) {
       _pickCorner();
-      _after(0.9, _pickCorner);
-      _after(1.8, _pickCorner);
+      _after(0.75, _pickCorner);
+      _after(1.5, _pickCorner);
     } else {
       _gtx = 0;
       _gty = 0;
@@ -531,9 +524,9 @@ class OrbController extends ChangeNotifier {
       dx /= d;
       dy /= d;
     }
-    _gtx = dx;
-    _gty = dy;
-    _followUntil = time + 6.5;
+    _gtx = dx.clamp(-0.95, 0.95).toDouble();
+    _gty = dy.clamp(-0.7, 0.42).toDouble();
+    _followUntil = time + 4.5;
     if (down) notice = 1;
   }
 
@@ -605,7 +598,8 @@ class OrbController extends ChangeNotifier {
       return;
     }
     if (anger < 0.35) {
-      final n = _rng.nextDouble() < 0.12 ? 'love' : (_rng.nextBool() ? 'happy' : 'joy');
+      final choices = ['happy', 'joy', 'wink', 'love'];
+      final n = choices[_rng.nextInt(choices.length)];
       if (!_cueText) _cue(n, 1.0);
       _bounceV = -1.9;
     } else {
@@ -625,7 +619,7 @@ class OrbController extends ChangeNotifier {
     } else {
       idleFor = 0;
     }
-    final sleepAfter = _s('sleepAfter', 50);
+    final sleepAfter = _s('sleepAfter', 60);
     if (!asleep && !furious && phase == OrbPhase.idle && idleFor > sleepAfter) {
       asleep = true;
       _cancelScript();
@@ -670,24 +664,24 @@ class OrbController extends ChangeNotifier {
     } else if (_wasFollowing) {
       _wasFollowing = false;
       _pickGaze();
-      _idleIn = 1.0 + _rng.nextDouble() * 1.5;
+      _idleIn = 0.8 + _rng.nextDouble() * 1.2;
     }
     if (!following) {
       if (asleep) {
         _gtx = 0;
-        _gty = 0.6;
+        _gty = 0.35;
       } else if (phase == OrbPhase.thinking) {
         _gtx = -0.3;
-        _gty = -0.55;
+        _gty = -0.5;
       } else if (phase == OrbPhase.listening) {
         _gtx = 0;
-        _gty = 0;
+        _gty = -0.08;
       } else if (phase == OrbPhase.speaking) {
         _speakLookIn -= dt;
         if (_speakLookIn <= 0) {
-          _speakLookIn = 1.4 + _rng.nextDouble() * 2.2;
-          _gtx = (_rng.nextDouble() - 0.5) * 0.7;
-          _gty = (_rng.nextDouble() - 0.5) * 0.45;
+          _speakLookIn = 1.1 + _rng.nextDouble() * 1.8;
+          _gtx = (_rng.nextDouble() - 0.5) * 0.8;
+          _gty = (_rng.nextDouble() - 0.5) * 0.45 - 0.05;
         }
       }
     }
@@ -701,7 +695,7 @@ class OrbController extends ChangeNotifier {
         anger < 0.25) {
       _idleIn -= dt;
       if (_idleIn <= 0) {
-        _idleIn = _s('idleMin', 1.3) + _rng.nextDouble() * _s('idleSpan', 2.4);
+        _idleIn = _s('idleMin', 1.0) + _rng.nextDouble() * _s('idleSpan', 2.0);
         _idleAct();
       }
     }
@@ -709,15 +703,15 @@ class OrbController extends ChangeNotifier {
     _blinkIn -= dt;
     if (_blinkIn <= 0 && _blinkP < 0) {
       _blinkP = 0;
-      _blinkIn = _rng.nextDouble() < 0.15 ? 0.35 : 2.2 + _rng.nextDouble() * 3.2;
+      _blinkIn = _rng.nextDouble() < 0.18 ? 0.3 : 1.9 + _rng.nextDouble() * 2.8;
     }
     var open = 1.0;
     if (_blinkP >= 0) {
-      _blinkP += dt / 0.16;
+      _blinkP += dt / 0.15;
       if (_blinkP >= 1) {
         _blinkP = -1;
       } else {
-        open = 1 - math.sin(_blinkP * math.pi) * 0.93;
+        open = 1 - math.sin(_blinkP * math.pi) * 0.94;
       }
     }
     blink = asleep ? 1.0 : open;
@@ -751,18 +745,18 @@ class OrbController extends ChangeNotifier {
               ? OrbFace.mix(base, _f('annoyed'), anger / 0.5)
               : OrbFace.mix(_f('annoyed'), _f('angry'), (anger - 0.5) / 0.5);
         } else {
-          final d = ((idleFor - sleepAfter * 0.7) / (sleepAfter * 0.3)).clamp(0.0, 1.0).toDouble();
+          final d = ((idleFor - sleepAfter * 0.82) / (sleepAfter * 0.18)).clamp(0.0, 1.0).toDouble();
           if (d > 0) base = OrbFace.mix(base, _f('drowsy'), d);
         }
         target = base;
       }
     }
-    final k = 1 - math.exp(-dt * (asleep ? 4.0 : (furious ? 16.0 : 13.0)));
+    final k = 1 - math.exp(-dt * (asleep ? 4.0 : (furious ? 16.0 : 14.0)));
     for (var i = 0; i < face.v.length; i++) {
       face.v[i] += (target.v[i] - face.v[i]) * k;
     }
 
-    final gk = following ? 130.0 : 24.0;
+    final gk = following ? 140.0 : 28.0;
     final gc = following ? 16.0 : 9.0;
     _gvx += ((_gtx - gazeX) * gk - _gvx * gc) * dt;
     _gvy += ((_gty - gazeY) * gk - _gvy * gc) * dt;
@@ -771,10 +765,10 @@ class OrbController extends ChangeNotifier {
 
     _jIn -= dt;
     if (_jIn <= 0) {
-      _jIn = 0.35 + _rng.nextDouble() * 1.1;
+      _jIn = 0.3 + _rng.nextDouble() * 0.9;
       final amp = asleep ? 0.0 : 1.0;
-      _jtx = (_rng.nextDouble() - 0.5) * 0.14 * amp;
-      _jty = (_rng.nextDouble() - 0.5) * 0.1 * amp;
+      _jtx = (_rng.nextDouble() - 0.5) * 0.12 * amp;
+      _jty = (_rng.nextDouble() - 0.5) * 0.08 * amp;
     }
     _jvx += ((_jtx - _jx) * 220 - _jvx * 22) * dt;
     _jvy += ((_jty - _jy) * 220 - _jvy * 22) * dt;
@@ -785,7 +779,7 @@ class OrbController extends ChangeNotifier {
     _pop = math.max(0.0, _pop - dt * 3.2);
     _wiggle = math.max(0.0, _wiggle - dt / 0.9);
     tiltExtra = math.sin(time * 26) * 0.1 * _wiggle;
-    sway = (math.sin(time * 0.6) * 0.012 + math.sin(time * 1.7) * 0.006) * (asleep ? 0.4 : 1.0);
+    sway = (math.sin(time * 0.7) * 0.014 + math.sin(time * 1.9) * 0.007) * (asleep ? 0.4 : 1.0);
 
     if (speaking) {
       _levelIn -= dt;
@@ -827,7 +821,7 @@ class OrbController extends ChangeNotifier {
       _shake = math.max(0.0, _shake - dt * 1.6);
     }
     shakeX = math.sin(time * 55) * 0.014 * math.max(_shake, face.sh);
-    breath = 1 + (asleep ? 0.03 : 0.016) * math.sin(time * (asleep ? 1.05 : 1.2));
+    breath = 1 + (asleep ? 0.03 : 0.018) * math.sin(time * (asleep ? 1.05 : 1.3));
     notifyListeners();
   }
 
