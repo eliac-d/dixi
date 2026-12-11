@@ -19,12 +19,14 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.service.voice.VoiceInteractionSession
+import android.text.InputType
 import android.text.Spannable
 import android.text.SpannableStringBuilder
 import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.EditorInfo
@@ -90,6 +92,13 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             setBackgroundColor(Color.TRANSPARENT)
             setOnClickListener {
                 closeSession()
+            }
+            setOnApplyWindowInsetsListener { v, insets ->
+                val imeBottom = insets.getInsets(WindowInsets.Type.ime()).bottom
+                val navBottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+                val bottomPad = maxOf(imeBottom, navBottom)
+                v.setPadding(0, 0, 0, bottomPad)
+                insets
             }
         }
 
@@ -226,7 +235,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             setPadding(dp(8), dp(8), dp(8), dp(8))
             setOnClickListener { toggleMic() }
         }
-        inputRow.addView(micBtn, LinearLayout.LayoutParams(dp(38), dp(38)))
+        inputRow.addView(micBtn, LinearLayout.LayoutParams(dp(40), dp(40)))
 
         inputField = EditText(context).apply {
             hint = "Pregunta a Orbit..."
@@ -234,11 +243,12 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
             background = null
-            maxLines = 3
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             imeOptions = EditorInfo.IME_ACTION_SEND
-            setPadding(dp(6), dp(8), dp(6), dp(8))
+            setPadding(dp(6), dp(10), dp(6), dp(10))
             setOnEditorActionListener { _, actionId, _ ->
-                if (actionId == EditorInfo.IME_ACTION_SEND) {
+                if (actionId == EditorInfo.IME_ACTION_SEND || actionId == EditorInfo.IME_ACTION_DONE) {
                     sendMessage()
                     true
                 } else {
@@ -261,11 +271,11 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             }
             addView(
                 arrow,
-                FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)
+                FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)
             )
             setOnClickListener { sendMessage() }
         }
-        inputRow.addView(sendBtn, LinearLayout.LayoutParams(dp(36), dp(36)))
+        inputRow.addView(sendBtn, LinearLayout.LayoutParams(dp(42), dp(42)))
 
         cardContainer.addView(inputRow, inputRowLp)
 
@@ -683,12 +693,12 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
         orbView.resume()
-        cardContainer.translationY = dpf(40f)
+        cardContainer.translationY = dpf(30f)
         cardContainer.alpha = 0f
         cardContainer.animate()
             .translationY(0f)
             .alpha(1f)
-            .setDuration(220)
+            .setDuration(180)
             .setInterpolator(DecelerateInterpolator())
             .start()
     }
@@ -721,9 +731,9 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
 
         private var mood = MOOD_NEUTRAL
         private var phase = 0f
-        private var blink = 0f
-        private var nextBlinkAt = 2.5f
-        private var pokeAmount = 0f
+        private var isBlinking = false
+        private val blinkHandler = Handler(Looper.getMainLooper())
+        private var isActive = false
 
         private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -747,47 +757,75 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         private val rect = RectF()
         private var animator: ValueAnimator? = null
 
+        private val blinkRunnable = object : Runnable {
+            override fun run() {
+                if (!isActive) return
+                isBlinking = true
+                invalidate()
+                blinkHandler.postDelayed({
+                    isBlinking = false
+                    invalidate()
+                    if (isActive) {
+                        blinkHandler.postDelayed(this, 3600)
+                    }
+                }, 140)
+            }
+        }
+
         fun setMood(newMood: Int) {
             mood = newMood
+            updateAnimationState()
             invalidate()
         }
 
         fun poke() {
-            pokeAmount = 1f
             mood = MOOD_HAPPY
+            updateAnimationState()
             invalidate()
-        }
-
-        fun resume() {
-            if (animator?.isRunning == true) return
-            animator = ValueAnimator.ofFloat(0f, 100f).apply {
-                duration = 100000
-                repeatCount = ValueAnimator.INFINITE
-                var lastTime = System.nanoTime()
-                addUpdateListener {
-                    val now = System.nanoTime()
-                    val dt = ((now - lastTime) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                    lastTime = now
-                    phase += dt
-                    if (pokeAmount > 0f) {
-                        pokeAmount = (pokeAmount - dt * 2.5f).coerceAtLeast(0f)
-                        if (pokeAmount == 0f && mood == MOOD_HAPPY) {
-                            mood = MOOD_NEUTRAL
-                        }
-                    }
-                    if (phase >= nextBlinkAt) {
-                        blink = 1f
-                        nextBlinkAt = phase + 2.8f + (phase % 1.5f)
-                    } else if (blink > 0f) {
-                        blink = (blink - dt * 7f).coerceAtLeast(0f)
-                    }
+            blinkHandler.postDelayed({
+                if (mood == MOOD_HAPPY) {
+                    mood = MOOD_NEUTRAL
+                    updateAnimationState()
                     invalidate()
                 }
-                start()
+            }, 900)
+        }
+
+        private fun updateAnimationState() {
+            val needsLoop = isActive && (mood == MOOD_THINK || mood == MOOD_CURIOUS)
+            if (needsLoop) {
+                if (animator?.isRunning != true) {
+                    animator = ValueAnimator.ofFloat(0f, 100f).apply {
+                        duration = 100000
+                        repeatCount = ValueAnimator.INFINITE
+                        var lastTime = System.nanoTime()
+                        addUpdateListener {
+                            val now = System.nanoTime()
+                            val dt = ((now - lastTime) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                            lastTime = now
+                            phase += dt
+                            invalidate()
+                        }
+                        start()
+                    }
+                }
+            } else {
+                animator?.cancel()
+                animator = null
             }
         }
 
+        fun resume() {
+            isActive = true
+            blinkHandler.removeCallbacksAndMessages(null)
+            blinkHandler.postDelayed(blinkRunnable, 2200)
+            updateAnimationState()
+            invalidate()
+        }
+
         fun pause() {
+            isActive = false
+            blinkHandler.removeCallbacksAndMessages(null)
             animator?.cancel()
             animator = null
         }
@@ -799,7 +837,11 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             if (w <= 0f || h <= 0f) return
 
             val cx = w / 2f
-            val bob = sin(phase * 2.4f) * h * 0.03f
+            val bob = if (mood == MOOD_THINK || mood == MOOD_CURIOUS) {
+                sin(phase * 3f) * h * 0.03f
+            } else {
+                0f
+            }
             val cy = h / 2f + bob
             val r = minOf(w, h) * 0.37f
 
@@ -821,7 +863,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
                     Color.parseColor("#4CE0D2")
                 }
                 ringPaint.strokeWidth = r * 0.1f
-                val startAngle = (phase * 180f) % 360f
+                val startAngle = (phase * 220f) % 360f
                 rect.set(cx - r * 1.15f, cy - r * 1.15f, cx + r * 1.15f, cy + r * 1.15f)
                 canvas.drawArc(rect, startAngle, 110f, false, ringPaint)
             }
@@ -834,9 +876,9 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             canvas.drawRoundRect(rect, vh * 0.48f, vh * 0.48f, visorPaint)
 
             val lookX = when (mood) {
-                MOOD_THINK -> cos(phase * 1.8f) * r * 0.1f
-                MOOD_CURIOUS -> sin(phase * 1.5f) * r * 0.08f
-                else -> sin(phase * 0.9f) * r * 0.05f
+                MOOD_THINK -> cos(phase * 2f) * r * 0.1f
+                MOOD_CURIOUS -> sin(phase * 2f) * r * 0.08f
+                else -> 0f
             }
             val lookY = when (mood) {
                 MOOD_THINK -> -r * 0.08f
@@ -846,8 +888,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
 
             val eyeSep = r * 0.34f
             val eyeW = r * 0.22f
-            val openFactor = 1f - (blink * 0.85f)
-            val eyeH = (r * 0.40f * openFactor).coerceAtLeast(r * 0.06f)
+            val eyeH = if (isBlinking) r * 0.06f else r * 0.40f
 
             eyePaint.color = when (mood) {
                 MOOD_CURIOUS -> Color.parseColor("#7CF2E6")
