@@ -1,208 +1,266 @@
 import 'dart:async';
-import 'dart:typed_data';
+import 'dart:convert';
+import 'dart:io';
+import 'package:archive/archive.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
-import 'package:speech_to_text/speech_to_text.dart';
+import 'package:flutter_tts/flutter_tts.dart';
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
+import 'package:vosk_flutter_2/vosk_flutter_2.dart';
 import 'api_service.dart';
-import 'permission_service.dart';
+
+Future<void> _extractZipInIsolate(Map args) async {
+  final Uint8List bytes = args['bytes'];
+  final String destPath = args['destPath'];
+  final archive = ZipDecoder().decodeBytes(bytes);
+  for (final file in archive) {
+    final filePath = '$destPath/${file.name}';
+    if (file.isFile) {
+      final outFile = File(filePath);
+      await outFile.create(recursive: true);
+      await outFile.writeAsBytes(file.content as List<int>);
+    } else {
+      await Directory(filePath).create(recursive: true);
+    }
+  }
+}
 
 class VoiceService {
+  static const String _modelUrl =
+      'https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip';
+  static const String _modelFolder = 'vosk-model-small-es-0.42';
+
   static final AudioPlayer _player = AudioPlayer();
-  static final SpeechToText _stt = SpeechToText();
-  static StreamSubscription<void>? _completeSub;
-  static Completer<void>? _playCompleter;
-  static VoidCallback? _onStop;
-  static bool _sttReady = false;
-  static int _token = 0;
+  static final FlutterTts _fallbackTts = FlutterTts();
+  static final VoskFlutterPlugin _vosk = VoskFlutterPlugin.instance();
 
-  static TtsVoice voice = ttsVoices[2];
+  static Model? _model;
+  static Recognizer? _recognizer;
+  static SpeechService? _speechService;
+  static StreamSubscription? _partialSub;
+  static StreamSubscription? _resultSub;
+  static Future<String?>? _prepareFuture;
 
-  static bool get isListening => _stt.isListening;
+  static String voice = '3';
+  static bool isListening = false;
+  static bool _isSpeaking = false;
+  static int _speakSession = 0;
+  static String _finalText = '';
 
-  static String clean(String t) {
-    var s = t.replaceAll(RegExp(r'```[\s\S]*?```'), ' ');
-    s = s.replaceAll(RegExp(r'`[^`]*`'), ' ');
-    s = s.replaceAll(RegExp(r'https?://\S+'), ' ');
-    s = s.replaceAll(RegExp(r'<[^>]*>'), ' ');
-    s = s.replaceAll(
-      RegExp(
-        r'[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{1F1E6}-\u{1F1FF}]',
-        unicode: true,
-      ),
-      ' ',
-    );
-    s = s.replaceAll(RegExp(r'\b\d{5,}\b'), ' ');
-    s = s.replaceAll(RegExp(r'[*_#>|~•■▼►\[\](){}]'), ' ');
-    return s.replaceAll(RegExp(r'\s+'), ' ').trim();
+  static Future<String?> prepareModel() {
+    _prepareFuture ??= _ensureModelReady();
+    return _prepareFuture!;
   }
 
-  static List<String> _splitChunks(String text, {int maxLen = 280}) {
-    if (text.length <= maxLen) return [text];
+  static Future<String?> _ensureModelReady() async {
+    try {
+      final supportDir = await getApplicationSupportDirectory();
+      final modelDir = Directory('${supportDir.path}/$_modelFolder');
+      final checkFile = File('${modelDir.path}/conf/model.conf');
+      if (await checkFile.exists()) {
+        return modelDir.path;
+      }
 
-    final sentences = text
-        .split(RegExp(r'(?<=[.!?\n])\s+'))
-        .where((s) => s.trim().isNotEmpty)
-        .toList();
+      final response = await http.get(Uri.parse(_modelUrl));
+      if (response.statusCode != 200) {
+        _prepareFuture = null;
+        return null;
+      }
 
-    final List<String> chunks = [];
-    String current = '';
+      await compute(_extractZipInIsolate, {
+        'bytes': response.bodyBytes,
+        'destPath': supportDir.path,
+      });
 
-    for (final sentence in sentences) {
-      if (sentence.length > maxLen) {
-        if (current.isNotEmpty) {
-          chunks.add(current.trim());
-          current = '';
+      if (await checkFile.exists()) {
+        return modelDir.path;
+      }
+      _prepareFuture = null;
+      return null;
+    } catch (e) {
+      _prepareFuture = null;
+      return null;
+    }
+  }
+
+  static Future<bool> _initVosk(Function(String)? onError) async {
+    if (_speechService != null) return true;
+    final modelPath = await prepareModel();
+    if (modelPath == null) {
+      onError?.call('Descargando modelo de voz, intenta de nuevo en unos segundos.');
+      return false;
+    }
+    try {
+      _model ??= await _vosk.createModel(modelPath);
+      _recognizer ??= await _vosk.createRecognizer(
+        model: _model!,
+        sampleRate: 16000,
+      );
+      _speechService ??= await _vosk.initSpeechService(_recognizer!);
+      return true;
+    } catch (e) {
+      onError?.call(e.toString());
+      return false;
+    }
+  }
+
+  static Future<bool> startListening({
+    required Function(String) onResult,
+    Function(String)? onError,
+    Function(String)? onStatus,
+  }) async {
+    await stop();
+    onStatus?.call('preparando');
+
+    final ready = await _initVosk(onError);
+    if (!ready || _speechService == null) {
+      isListening = false;
+      onStatus?.call('error');
+      return false;
+    }
+
+    _finalText = '';
+    await _partialSub?.cancel();
+    await _resultSub?.cancel();
+
+    _partialSub = _speechService!.onPartial().listen((raw) {
+      try {
+        final decoded = jsonDecode(raw);
+        final partial = (decoded['partial'] ?? '').toString().trim();
+        if (partial.isNotEmpty) {
+          final combined = _finalText.isEmpty ? partial : '$_finalText $partial';
+          onResult(combined);
         }
-        final parts = sentence.split(RegExp(r'(?<=[,;:])\s+'));
-        for (final part in parts) {
-          if (part.length > maxLen) {
-            if (current.isNotEmpty) {
-              chunks.add(current.trim());
-              current = '';
-            }
-            int start = 0;
-            while (start < part.length) {
-              int end = (start + maxLen < part.length) ? start + maxLen : part.length;
-              if (end < part.length) {
-                final space = part.lastIndexOf(' ', end);
-                if (space > start + 80) end = space;
-              }
-              chunks.add(part.substring(start, end).trim());
-              start = end + 1;
-            }
-          } else if (current.isEmpty) {
-            current = part;
-          } else if (current.length + 1 + part.length <= maxLen) {
-            current = '$current $part';
-          } else {
-            chunks.add(current.trim());
-            current = part;
-          }
+      } catch (_) {}
+    });
+
+    _resultSub = _speechService!.onResult().listen((raw) {
+      try {
+        final decoded = jsonDecode(raw);
+        final text = (decoded['text'] ?? '').toString().trim();
+        if (text.isNotEmpty) {
+          _finalText = _finalText.isEmpty ? text : '$_finalText $text';
+          onResult(_finalText);
         }
-      } else if (current.isEmpty) {
-        current = sentence;
-      } else if (current.length + 1 + sentence.length <= maxLen) {
-        current = '$current $sentence';
+      } catch (_) {}
+    });
+
+    try {
+      await _speechService!.start();
+      isListening = true;
+      onStatus?.call('listening');
+      return true;
+    } catch (e) {
+      isListening = false;
+      onError?.call(e.toString());
+      return false;
+    }
+  }
+
+  static Future<void> stopListening() async {
+    isListening = false;
+    try {
+      await _speechService?.stop();
+    } catch (_) {}
+    await _partialSub?.cancel();
+    await _resultSub?.cancel();
+    _partialSub = null;
+    _resultSub = null;
+  }
+
+  static String clean(String text) {
+    return text
+        .replaceAll(RegExp(r'```[\s\S]*?```'), '')
+        .replaceAll(RegExp(r'`[^`]*`'), '')
+        .replaceAll(RegExp(r'\[([^\]]+)\]\([^\)]+\)'), r'$1')
+        .replaceAll(RegExp(r'[*_~#>]'), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  static List<String> _splitChunks(String text) {
+    final cleaned = clean(text);
+    if (cleaned.isEmpty) return [];
+    final sentences = cleaned.split(RegExp(r'(?<=[.!?])\s+'));
+    final chunks = <String>[];
+    var current = '';
+    for (final s in sentences) {
+      if (current.isEmpty) {
+        current = s;
+      } else if (current.length + s.length + 1 <= 220) {
+        current = '$current $s';
       } else {
-        chunks.add(current.trim());
-        current = sentence;
+        chunks.add(current);
+        current = s;
       }
     }
-
-    if (current.trim().isNotEmpty) {
-      chunks.add(current.trim());
+    if (current.isNotEmpty) {
+      chunks.add(current);
     }
-
     return chunks;
   }
 
   static Future<void> speak(
     String text, {
-    String? voiceId,
-    void Function(int ms)? onStart,
-    VoidCallback? onEnd,
-    void Function(String error)? onError,
+    Function()? onStart,
+    Function()? onDone,
   }) async {
-    final spoken = clean(text);
-    if (spoken.isEmpty) {
-      onEnd?.call();
+    await stop();
+    final chunks = _splitChunks(text);
+    if (chunks.isEmpty) {
+      onDone?.call();
       return;
     }
 
-    await stop();
-    final my = ++_token;
-    final targetVoice = voiceId ?? voice.id;
-    final chunks = _splitChunks(spoken);
+    _isSpeaking = true;
+    final session = ++_speakSession;
+    onStart?.call();
 
     try {
-      Future<List<int>>? nextFetch = ApiService.textToSpeech(chunks[0], targetVoice);
-      bool started = false;
-
-      for (int i = 0; i < chunks.length; i++) {
-        if (my != _token || nextFetch == null) return;
-
-        final bytes = await nextFetch;
-        if (my != _token) return;
-
-        Future<List<int>>? upcomingFetch;
+      Future<Uint8List?>? nextAudio = ApiService.tts(chunks[0], voice: voice);
+      for (var i = 0; i < chunks.length; i++) {
+        if (!_isSpeaking || session != _speakSession) break;
+        final bytes = await nextAudio;
+        if (!_isSpeaking || session != _speakSession) break;
         if (i + 1 < chunks.length) {
-          upcomingFetch = ApiService.textToSpeech(chunks[i + 1], targetVoice);
+          nextAudio = ApiService.tts(chunks[i + 1], voice: voice);
         }
-
-        final completer = Completer<void>();
-        _playCompleter = completer;
-
-        await _completeSub?.cancel();
-        _completeSub = _player.onPlayerComplete.listen((_) {
-          if (!completer.isCompleted) {
-            completer.complete();
-          }
-        });
-
-        await _player.play(BytesSource(Uint8List.fromList(bytes)));
-        if (my != _token) return;
-
-        if (!started) {
-          started = true;
-          onStart?.call(spoken.length * 62);
+        if (bytes != null && bytes.isNotEmpty) {
+          final completer = Completer<void>();
+          late StreamSubscription sub;
+          sub = _player.onPlayerComplete.listen((_) {
+            if (!completer.isCompleted) completer.complete();
+          });
+          await _player.play(BytesSource(bytes));
+          await completer.future.timeout(
+            const Duration(seconds: 45),
+            onTimeout: () {},
+          );
+          await sub.cancel();
+        } else {
+          await _fallbackTts.setLanguage('es-ES');
+          await _fallbackTts.awaitSpeakCompletion(true);
+          await _fallbackTts.speak(chunks[i]);
         }
-
-        await completer.future;
-        if (my != _token) return;
-
-        nextFetch = upcomingFetch;
       }
-
-      if (my == _token) {
-        onEnd?.call();
-      }
-    } catch (e) {
-      if (my == _token) {
-        onEnd?.call();
-        onError?.call(e.toString().replaceFirst('Exception: ', ''));
+    } catch (_) {
+    } finally {
+      if (session == _speakSession) {
+        _isSpeaking = false;
+        onDone?.call();
       }
     }
   }
 
   static Future<void> stop() async {
-    _token++;
-    if (_playCompleter != null && !_playCompleter!.isCompleted) {
-      _playCompleter!.complete();
-    }
-    _playCompleter = null;
-    await _completeSub?.cancel();
-    _completeSub = null;
+    _speakSession++;
+    _isSpeaking = false;
     try {
       await _player.stop();
     } catch (_) {}
-  }
-
-  static Future<bool> startListening({
-    required void Function(String text, bool done) onResult,
-    VoidCallback? onStop,
-  }) async {
-    if (!await PermissionService.ensureMicrophone()) return false;
-    _onStop = onStop;
-    if (!_sttReady) {
-      _sttReady = await _stt.initialize(
-        onStatus: (s) {
-          if (s == 'done' || s == 'notListening') _onStop?.call();
-        },
-        onError: (_) => _onStop?.call(),
-      );
-    }
-    if (!_sttReady) return false;
-    await _stt.listen(
-      onResult: (r) => onResult(r.recognizedWords, r.finalResult),
-      listenFor: const Duration(seconds: 30),
-      pauseFor: const Duration(seconds: 3),
-    );
-    return true;
-  }
-
-  static Future<void> stopListening() async {
     try {
-      await _stt.stop();
+      await _fallbackTts.stop();
     } catch (_) {}
   }
 }
