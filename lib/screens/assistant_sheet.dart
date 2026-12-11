@@ -22,17 +22,45 @@ class _AssistantSheetState extends State<AssistantSheet>
   late final AnimationController _spinController = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 2),
-  )..repeat();
+  );
 
   String? _reply;
   bool _busy = false;
   bool _listening = false;
 
   @override
+  void initState() {
+    super.initState();
+    _channel.setMethodCallHandler((call) async {
+      if (!mounted) return;
+      if (call.method == 'onSpeechResult') {
+        final args = call.arguments as Map;
+        final text = (args['text'] ?? '').toString();
+        final done = args['done'] == true;
+        _controller.text = text;
+        _controller.selection = TextSelection.collapsed(offset: text.length);
+        if (done) {
+          setState(() => _listening = false);
+          if (text.trim().isNotEmpty) {
+            _send();
+          } else {
+            _orb.play('neutral', ms: 100);
+          }
+        }
+      } else if (call.method == 'onSpeechStop') {
+        if (_listening) {
+          setState(() => _listening = false);
+          _orb.play('neutral', ms: 100);
+        }
+      }
+    });
+  }
+
+  @override
   void dispose() {
+    _channel.setMethodCallHandler(null);
     _spinController.dispose();
     VoiceService.stop();
-    VoiceService.stopListening();
     _controller.dispose();
     _orb.dispose();
     super.dispose();
@@ -40,7 +68,6 @@ class _AssistantSheetState extends State<AssistantSheet>
 
   Future<void> _close() async {
     await VoiceService.stop();
-    await VoiceService.stopListening();
     try {
       await _channel.invokeMethod('close');
     } catch (_) {}
@@ -48,7 +75,6 @@ class _AssistantSheetState extends State<AssistantSheet>
 
   Future<void> _openApp() async {
     await VoiceService.stop();
-    await VoiceService.stopListening();
     try {
       await _channel.invokeMethod('openApp');
     } catch (_) {}
@@ -59,6 +85,7 @@ class _AssistantSheetState extends State<AssistantSheet>
     if (text.isEmpty || _busy) return;
     await VoiceService.stop();
     _controller.clear();
+    _spinController.repeat();
     setState(() {
       _busy = true;
       _reply = null;
@@ -90,48 +117,43 @@ class _AssistantSheetState extends State<AssistantSheet>
       setState(() => _reply = msg);
       _orb.play('sad', ms: 2000);
     } finally {
+      _spinController.stop();
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _toggleMic() async {
     if (_listening) {
-      await VoiceService.stopListening();
+      try {
+        await _channel.invokeMethod('stopListening');
+      } catch (_) {}
       if (mounted) setState(() => _listening = false);
       _orb.play('neutral', ms: 100);
       return;
     }
     await VoiceService.stop();
     _orb.setSpeaking(false);
-    final ok = await VoiceService.startListening(
-      onResult: (text, done) {
-        if (!mounted) return;
-        _controller.text = text;
-        _controller.selection = TextSelection.collapsed(offset: text.length);
-        if (done) {
-          setState(() => _listening = false);
-          _send();
-        }
-      },
-      onStop: () {
-        if (mounted && _listening) {
-          setState(() => _listening = false);
-          _orb.play('neutral', ms: 100);
-        }
-      },
-    );
-    if (ok && mounted) {
-      setState(() => _listening = true);
-      _orb.play('curious', ms: 30000);
-    }
+    try {
+      final ok = await _channel.invokeMethod('startListening');
+      if (ok == true && mounted) {
+        setState(() => _listening = true);
+        _orb.play('curious', ms: 30000);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Activa el permiso de micrófono en Orbit primero'),
+            backgroundColor: Color(0xFF27272A),
+          ),
+        );
+      }
+    } catch (_) {}
   }
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-
     return Scaffold(
       backgroundColor: Colors.transparent,
+      resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
           Positioned.fill(
@@ -144,9 +166,8 @@ class _AssistantSheetState extends State<AssistantSheet>
           Align(
             alignment: Alignment.bottomCenter,
             child: SafeArea(
-              child: AnimatedPadding(
-                duration: const Duration(milliseconds: 180),
-                padding: EdgeInsets.fromLTRB(14, 0, 14, 14 + bottomInset),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
                 child: Container(
                   width: double.infinity,
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -171,7 +192,9 @@ class _AssistantSheetState extends State<AssistantSheet>
                     children: [
                       Row(
                         children: [
-                          OrbWidget(size: 36, controller: _orb),
+                          RepaintBoundary(
+                            child: OrbWidget(size: 36, controller: _orb),
+                          ),
                           const SizedBox(width: 10),
                           const Expanded(
                             child: Text(
