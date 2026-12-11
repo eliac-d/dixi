@@ -5,12 +5,14 @@ import 'screens/login_screen.dart';
 import 'screens/overlay_screen.dart';
 import 'services/auth_service.dart';
 import 'services/permission_service.dart';
+import 'services/voice_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final route = WidgetsBinding.instance.platformDispatcher.defaultRouteName;
   if (route != '/assistant') {
     await PermissionService.requestAll();
+    VoiceService.prepareModel();
   }
   runApp(OrbitApp(initialRoute: route));
 }
@@ -88,19 +90,12 @@ class _AuthGateState extends State<AuthGate> {
   Widget build(BuildContext context) {
     if (_isAuthenticated == null) {
       return const Scaffold(
-        backgroundColor: Color(0xFF06060D),
+        backgroundColor: Color(0xFF09090B),
         body: Center(
           child: CircularProgressIndicator(color: Colors.white),
         ),
       );
     }
-
-    if (_isAuthenticated == true) {
-      return const ChatScreen();
-    }
-
-    return LoginScreen(
-      onAuthenticated: () => setState(() => _isAuthenticated = true),
-    );
+    return _isAuthenticated! ? const ChatScreen() : const LoginScreen();
   }
 }
