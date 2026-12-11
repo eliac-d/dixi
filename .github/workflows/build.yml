@@ -36,8 +36,9 @@ jobs:
 
       - name: Patch Signing Config
         run: |
+          printf '%s\n' '-keep class com.sun.jna.* { *; }' '-keepclassmembers class * extends com.sun.jna.* { public *; }' > android/app/proguard-rules.pro
           sed -i '/android {/a \    signingConfigs {\n        release {\n            storeFile file(System.getProperty("user.home") + "/.android/debug.keystore")\n            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }\n    }' android/app/build.gradle
-          sed -i 's/buildTypes {/buildTypes {\n        release {\n            signingConfig signingConfigs.release\n        }/' android/app/build.gradle
+          sed -i 's/buildTypes {/buildTypes {\n        release {\n            signingConfig signingConfigs.release\n            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"\n        }/' android/app/build.gradle
 
       - name: Patch Native Files
         run: |
