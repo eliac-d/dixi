@@ -107,7 +107,7 @@ class VoiceService {
   }
 
   static Future<bool> startListening({
-    required Function(String) onResult,
+    required Function(String, bool) onResult,
     Function(String)? onError,
     Function(String)? onStatus,
     Function()? onStop,
@@ -135,7 +135,7 @@ class VoiceService {
         final partial = (decoded['partial'] ?? '').toString().trim();
         if (partial.isNotEmpty) {
           final combined = _finalText.isEmpty ? partial : '$_finalText $partial';
-          onResult(combined);
+          onResult(combined, false);
         }
       } catch (_) {}
     });
@@ -146,7 +146,7 @@ class VoiceService {
         final text = (decoded['text'] ?? '').toString().trim();
         if (text.isNotEmpty) {
           _finalText = _finalText.isEmpty ? text : '$_finalText $text';
-          onResult(_finalText);
+          onResult(_finalText, true);
         }
       } catch (_) {}
     });
@@ -223,11 +223,23 @@ class VoiceService {
     }
   }
 
+  static void _invokeOnStart(Function? cb, int ms) {
+    if (cb == null) return;
+    try {
+      (cb as dynamic)(ms);
+    } catch (_) {
+      try {
+        (cb as dynamic)();
+      } catch (_) {}
+    }
+  }
+
   static Future<void> speak(
     String text, {
     String? voiceId,
-    Function()? onStart,
+    Function? onStart,
     Function()? onEnd,
+    Function(String)? onError,
   }) async {
     await stop();
     final chunks = _splitChunks(text);
@@ -239,7 +251,7 @@ class VoiceService {
     final activeVoiceId = voiceId ?? voice.id;
     _isSpeaking = true;
     final session = ++_speakSession;
-    onStart?.call();
+    _invokeOnStart(onStart, chunks.join(' ').length * 70);
 
     try {
       Future<Uint8List?>? nextAudio = _fetchTtsSafe(chunks[0], activeVoiceId);
@@ -268,7 +280,8 @@ class VoiceService {
           await _fallbackTts.speak(chunks[i]);
         }
       }
-    } catch (_) {
+    } catch (e) {
+      onError?.call(e.toString());
     } finally {
       if (session == _speakSession) {
         _isSpeaking = false;
