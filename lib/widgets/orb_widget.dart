@@ -147,56 +147,45 @@ class _OrbPainter extends CustomPainter {
     double s,
     double open,
     Color eyeColor,
-    Paint black,
     double ox,
     double oy,
   ) {
     final ew = f.ew * w * (1 + c.notice * 0.08);
-    final eh = math.max(f.eh * w * open * (1 + c.notice * 0.12), w * 0.016);
+    final eh = math.max(f.eh * w * open * (1 + c.notice * 0.12), w * 0.018);
     final cx = ox + s * f.sp * w + f.lx * w;
     final cy = oy + (f.ey + f.ly) * w;
     final heart = f.heart.clamp(0.0, 1.0).toDouble();
+    final smile = f.smile.clamp(0.0, 1.0).toDouble();
+
     if (heart < 0.99) {
-      final rect = Rect.fromCenter(center: Offset(cx, cy), width: ew, height: eh);
-      final path = Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(ew / 2)));
-      canvas.drawPath(
-        path,
-        Paint()
-          ..isAntiAlias = true
-          ..color = eyeColor.withAlpha(((1 - heart) * 255).round()),
-      );
-      canvas.save();
-      canvas.clipPath(path);
-      final pad = w * 0.02;
-      final top = cy - eh / 2;
-      if (f.lid > 0.005) {
-        canvas.drawRect(Rect.fromLTRB(cx - ew, top - pad, cx + ew, top + f.lid * eh), black);
-      }
-      if (f.brow.abs() > 0.005) {
-        final inner = cx - s * (ew / 2 + pad);
-        final outer = cx + s * (ew / 2 + pad);
-        final yi = top + math.max(f.brow, 0.0) * 0.6 * eh;
-        final yo = top + math.max(-f.brow, 0.0) * 0.6 * eh;
-        final p = Path()
-          ..moveTo(outer, top - pad)
-          ..lineTo(inner, top - pad)
-          ..lineTo(inner, yi)
-          ..lineTo(outer, yo)
-          ..close();
-        canvas.drawPath(p, black);
-      }
-      if (f.smile > 0.005) {
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: Offset(cx, cy + eh * (1.35 - 0.95 * f.smile)),
-            width: ew * 1.5,
-            height: eh * 1.3,
-          ),
-          black,
+      final alpha = ((1 - heart) * 255).round();
+      if (smile > 0.35) {
+        final arcW = ew * 1.25;
+        final arcH = eh * 0.55;
+        final arcRect = Rect.fromCenter(center: Offset(cx, cy + eh * 0.15), width: arcW, height: arcH);
+        canvas.drawArc(
+          arcRect,
+          math.pi * 1.08,
+          math.pi * 0.84,
+          false,
+          Paint()
+            ..isAntiAlias = true
+            ..color = eyeColor.withAlpha(alpha)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = ew * 0.55
+            ..strokeCap = StrokeCap.round,
+        );
+      } else {
+        final rect = Rect.fromCenter(center: Offset(cx, cy), width: ew, height: eh);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(rect, Radius.circular(ew / 2)),
+          Paint()
+            ..isAntiAlias = true
+            ..color = eyeColor.withAlpha(alpha),
         );
       }
-      canvas.restore();
     }
+
     if (heart > 0.01) {
       canvas.drawPath(
         _heart(cx, cy, f.eh * w * 1.2),
@@ -208,12 +197,15 @@ class _OrbPainter extends CustomPainter {
   }
 
   void _brow(Canvas canvas, double w, OrbFace f, double s, double ox, double oy) {
-    final a = f.bo.clamp(0.0, 1.0).toDouble();
+    final fallbackA = f.brow.abs() > 0.08 ? f.brow.abs().clamp(0.0, 1.0).toDouble() : 0.0;
+    final a = math.max(f.bo, fallbackA).clamp(0.0, 1.0).toDouble();
     if (a < 0.02) return;
     final dy = s < 0 ? f.byl : f.byr;
-    final ang = s < 0 ? f.bal : f.bar;
+    final ang = f.bo > 0.05
+        ? (s < 0 ? f.bal : f.bar)
+        : (s < 0 ? f.brow * 0.42 : -f.brow * 0.42);
     final cx = ox * 0.7 + s * f.sp * w;
-    final cy = (-0.125 + f.ey * 0.5 + dy) * w + oy * 0.6;
+    final cy = (-0.13 + f.ey * 0.5 + dy) * w + oy * 0.6;
     final bw = w * 0.15;
     final bh = w * 0.03;
     canvas.save();
@@ -438,8 +430,8 @@ class _OrbPainter extends CustomPainter {
     canvas.clipRRect(visorRRect);
     final ox = gx * 0.095 * w;
     final oy = gy * 0.045 * w;
-    _eye(canvas, w, f, -1, f.cl * c.blink * talk, eyeColor, black, ox, oy);
-    _eye(canvas, w, f, 1, f.cr * c.blink * talk, eyeColor, black, ox, oy);
+    _eye(canvas, w, f, -1, f.cl * c.blink * talk, eyeColor, ox, oy);
+    _eye(canvas, w, f, 1, f.cr * c.blink * talk, eyeColor, ox, oy);
     _brow(canvas, w, f, -1, ox, oy);
     _brow(canvas, w, f, 1, ox, oy);
     _tear(canvas, w, f, -1, ox, oy);
