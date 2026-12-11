@@ -15,20 +15,26 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.service.voice.VoiceInteractionSession
+import android.text.Editable
 import android.text.InputType
 import android.text.Spannable
 import android.text.SpannableStringBuilder
+import android.text.TextWatcher
 import android.text.style.StyleSpan
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsAnimation
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -49,8 +55,21 @@ import kotlin.math.sin
 
 class MySession(context: Context) : VoiceInteractionSession(context) {
 
+    companion object {
+        private const val TAG = "OrbitSession"
+        private const val API_URL = "https://orbit.dictolat.workers.dev/v1/chat"
+        private const val BORDER_BASE = "#2A2C38"
+        private const val MAX_SCREEN_CHARS = 1600
+        private const val MAX_REPLY_HEIGHT_DP = 210
+        private const val TYPE_TICK_MS = 30L
+
+        @Volatile private var voskModel: Any? = null
+    }
+
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val executor = Executors.newSingleThreadExecutor()
+
+    private val netExecutor = Executors.newCachedThreadPool()
+    private val ioExecutor = Executors.newSingleThreadExecutor()
 
     private lateinit var rootOverlay: FrameLayout
     private lateinit var cardContainer: LinearLayout
@@ -58,7 +77,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
     private lateinit var orbView: OrbitOrbView
     private lateinit var statusLabel: TextView
     private lateinit var screenChip: TextView
-    private lateinit var replyScroll: ScrollView
+    private lateinit var replyScroll: MaxHeightScrollView
     private lateinit var replyText: TextView
     private lateinit var inputField: EditText
     private lateinit var micBtn: VectorIconView
@@ -69,36 +88,61 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
     private var useScreenContext = true
     private var isBusy = false
     private var isListening = false
+    private var isStartingVoice = false
+    private var isTyping = false
+    private var voiceGen = 0
+    private var requestId = 0
     private var voskSpeechService: Any? = null
 
-    private fun dp(value: Int): Int {
-        return TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            value.toFloat(),
-            context.resources.displayMetrics
-        ).toInt()
+    private var sessionChatId = ""
+    private var sessionTitle = ""
+    private val sessionMessages = mutableListOf<Pair<String, String>>()
+    private val messagesLock = Any()
+
+    private var typeRunnable: Runnable? = null
+    private var dotsCount = 0
+    private val dotsRunnable = object : Runnable {
+        override fun run() {
+            if (!isBusy) return
+            dotsCount = (dotsCount + 1) % 4
+            statusLabel.text = "Pensando" + ".".repeat(dotsCount)
+            mainHandler.postDelayed(this, 350)
+        }
     }
 
-    private fun dpf(value: Float): Float {
-        return TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            value,
-            context.resources.displayMetrics
-        )
-    }
+    private val borderBase by lazy { Color.parseColor(BORDER_BASE) }
+
+    private fun dp(value: Int): Int = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), context.resources.displayMetrics
+    ).toInt()
+
+    private fun dpf(value: Float): Float = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_DIP, value, context.resources.displayMetrics
+    )
+
+    // ---------------------------------------------------------------- UI
 
     override fun onCreateContentView(): View {
         rootOverlay = FrameLayout(context).apply {
             setBackgroundColor(Color.TRANSPARENT)
-            setOnClickListener {
-                closeSession()
-            }
-            setOnApplyWindowInsetsListener { v, insets ->
-                val imeBottom = insets.getInsets(WindowInsets.Type.ime()).bottom
-                val navBottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
-                val bottomPad = maxOf(imeBottom, navBottom)
-                v.setPadding(0, 0, 0, bottomPad)
-                insets
+            setOnClickListener { closeSession() }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                setOnApplyWindowInsetsListener { _, insets ->
+                    applyImeOffset(insets)
+                    insets
+                }
+                setWindowInsetsAnimationCallback(
+                    object : WindowInsetsAnimation.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+                        override fun onProgress(
+                            insets: WindowInsets,
+                            runningAnimations: MutableList<WindowInsetsAnimation>
+                        ): WindowInsets {
+                            applyImeOffset(insets)
+                            return insets
+                        }
+                    }
+                )
             }
         }
 
@@ -106,7 +150,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dpf(28f)
             setColor(Color.parseColor("#F5101117"))
-            setStroke(dp(1), Color.parseColor("#2A2C38"))
+            setStroke(dp(1), borderBase)
         }
 
         cardContainer = LinearLayout(context).apply {
@@ -115,6 +159,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             setPadding(dp(16), dp(14), dp(16), dp(14))
             isClickable = true
             isFocusable = true
+            setHasOverlappingRendering(false)
         }
 
         val header = LinearLayout(context).apply {
@@ -122,18 +167,13 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        orbView = OrbitOrbView(context).apply {
-            setOnClickListener {
-                poke()
-            }
-        }
+        orbView = OrbitOrbView(context).apply { setOnClickListener { poke() } }
         header.addView(orbView, LinearLayout.LayoutParams(dp(40), dp(40)))
 
         val titleCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), 0, dp(8), 0)
         }
-
         val titleText = TextView(context).apply {
             text = "Orbit"
             setTextColor(Color.WHITE)
@@ -168,13 +208,13 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
                 updateScreenChipStyle()
             }
         }
-        val chipLp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            marginEnd = dp(6)
-        }
-        header.addView(screenChip, chipLp)
+        header.addView(
+            screenChip,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(6) }
+        )
 
         val openBtn = VectorIconView(context, VectorIconView.TYPE_OPEN).apply {
             setPadding(dp(8), dp(8), dp(8), dp(8))
@@ -195,7 +235,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setLineSpacing(dpf(3f), 1.0f)
         }
-        replyScroll = ScrollView(context).apply {
+        replyScroll = MaxHeightScrollView(context, dp(MAX_REPLY_HEIGHT_DP)).apply {
             visibility = View.GONE
             isVerticalScrollBarEnabled = true
             addView(
@@ -206,13 +246,13 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
                 )
             )
         }
-        val replyLp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            topMargin = dp(10)
-        }
-        cardContainer.addView(replyScroll, replyLp)
+        cardContainer.addView(
+            replyScroll,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        )
 
         val inputRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -223,12 +263,6 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
                 setColor(Color.parseColor("#181A22"))
                 setStroke(dp(1), Color.parseColor("#272936"))
             }
-        }
-        val inputRowLp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            topMargin = dp(12)
         }
 
         micBtn = VectorIconView(context, VectorIconView.TYPE_MIC).apply {
@@ -251,10 +285,20 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
                 if (actionId == EditorInfo.IME_ACTION_SEND || actionId == EditorInfo.IME_ACTION_DONE) {
                     sendMessage()
                     true
-                } else {
-                    false
-                }
+                } else false
             }
+            addTextChangedListener(object : TextWatcher {
+                private var wasEmpty = true
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    val empty = s.isNullOrBlank()
+                    if (empty != wasEmpty) {
+                        wasEmpty = empty
+                        updateSendButton(!empty)
+                    }
+                }
+            })
         }
         inputRow.addView(
             inputField,
@@ -269,28 +313,70 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             val arrow = VectorIconView(context, VectorIconView.TYPE_SEND).apply {
                 iconColor = Color.BLACK
             }
-            addView(
-                arrow,
-                FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)
-            )
+            addView(arrow, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+            alpha = 0.35f
             setOnClickListener { sendMessage() }
         }
         inputRow.addView(sendBtn, LinearLayout.LayoutParams(dp(42), dp(42)))
 
-        cardContainer.addView(inputRow, inputRowLp)
+        cardContainer.addView(
+            inputRow,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
+        )
 
-        val cardLp = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM
-        ).apply {
-            leftMargin = dp(12)
-            rightMargin = dp(12)
-            bottomMargin = dp(14)
-        }
-        rootOverlay.addView(cardContainer, cardLp)
+        rootOverlay.addView(
+            cardContainer,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM
+            ).apply {
+                leftMargin = dp(12)
+                rightMargin = dp(12)
+                bottomMargin = dp(18)
+            }
+        )
 
         return rootOverlay
+    }
+
+    private fun applyImeOffset(insets: WindowInsets) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val imeBottom = insets.getInsets(WindowInsets.Type.ime()).bottom
+        val navBottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+        cardContainer.translationY = -maxOf(0, imeBottom - navBottom).toFloat()
+    }
+
+    private fun updateSendButton(enabled: Boolean) {
+        sendBtn.animate().cancel()
+        sendBtn.animate()
+            .alpha(if (enabled) 1f else 0.35f)
+            .scaleX(if (enabled) 1f else 0.92f)
+            .scaleY(if (enabled) 1f else 0.92f)
+            .setDuration(120)
+            .setInterpolator(OvershootInterpolator())
+            .start()
+    }
+
+    private fun resetConversationUi() {
+        requestId++
+        isBusy = false
+        cancelTyping()
+        stopThinkingDots()
+        synchronized(messagesLock) {
+            sessionChatId = ""
+            sessionTitle = ""
+            sessionMessages.clear()
+        }
+        inputField.setText("")
+        replyText.text = ""
+        replyScroll.visibility = View.GONE
+        statusLabel.text = "Listo para ayudar"
+        orbView.setMood(OrbitOrbView.MOOD_NEUTRAL)
+        stopBorderPulse()
     }
 
     private fun updateScreenChipStyle() {
@@ -302,22 +388,23 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         } else {
             screenChip.setTextColor(Color.parseColor("#8C8E9E"))
             bg.setColor(Color.parseColor("#181A22"))
-            bg.setStroke(dp(1), Color.parseColor("#2A2C38"))
+            bg.setStroke(dp(1), borderBase)
         }
     }
 
+    // ------------------------------------------------------ Animaciones
+
     private fun startBorderPulse(activeColorHex: String) {
         borderAnimator?.cancel()
-        val baseColor = Color.parseColor("#2A2C38")
-        val targetColor = Color.parseColor(activeColorHex)
+        val target = Color.parseColor(activeColorHex)
+        val strokePx = dp(1)
         borderAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 950
             repeatMode = ValueAnimator.REVERSE
             repeatCount = ValueAnimator.INFINITE
             addUpdateListener { anim ->
                 val f = anim.animatedValue as Float
-                val blended = blendColors(baseColor, targetColor, f)
-                cardBg.setStroke(dp(1) + (f * dpf(0.8f)).toInt(), blended)
+                cardBg.setStroke(strokePx, blendColors(borderBase, target, f))
             }
             start()
         }
@@ -326,106 +413,199 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
     private fun stopBorderPulse() {
         borderAnimator?.cancel()
         borderAnimator = null
-        cardBg.setStroke(dp(1), Color.parseColor("#2A2C38"))
+        if (::cardBg.isInitialized) cardBg.setStroke(dp(1), borderBase)
     }
 
     private fun blendColors(c1: Int, c2: Int, ratio: Float): Int {
         val inv = 1f - ratio
-        val a = (Color.alpha(c1) * inv + Color.alpha(c2) * ratio).toInt()
-        val r = (Color.red(c1) * inv + Color.red(c2) * ratio).toInt()
-        val g = (Color.green(c1) * inv + Color.green(c2) * ratio).toInt()
-        val b = (Color.blue(c1) * inv + Color.blue(c2) * ratio).toInt()
-        return Color.argb(a, r, g, b)
+        return Color.argb(
+            (Color.alpha(c1) * inv + Color.alpha(c2) * ratio).toInt(),
+            (Color.red(c1) * inv + Color.red(c2) * ratio).toInt(),
+            (Color.green(c1) * inv + Color.green(c2) * ratio).toInt(),
+            (Color.blue(c1) * inv + Color.blue(c2) * ratio).toInt()
+        )
     }
+
+    private fun startThinkingDots() {
+        dotsCount = 0
+        mainHandler.removeCallbacks(dotsRunnable)
+        mainHandler.post(dotsRunnable)
+    }
+
+    private fun stopThinkingDots() {
+        mainHandler.removeCallbacks(dotsRunnable)
+    }
+
+    private fun cancelTyping() {
+        typeRunnable?.let { mainHandler.removeCallbacks(it) }
+        typeRunnable = null
+        isTyping = false
+    }
+
+    // ----------------------------------------------------------- Datos
 
     private fun getUserToken(): String? {
         val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
         return prefs.getString("flutter.orbit_api_token", null)
     }
 
+    private fun saveAsync() {
+        val (id, title, snapshot) = synchronized(messagesLock) {
+            Triple(sessionChatId, sessionTitle, sessionMessages.toList())
+        }
+        if (id.isEmpty() || snapshot.isEmpty()) return
+        ioExecutor.execute { saveSessionToChatStore(id, title, snapshot) }
+    }
+
+    private fun saveSessionToChatStore(
+        chatId: String,
+        title: String,
+        messages: List<Pair<String, String>>
+    ) {
+        try {
+            val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            val raw = prefs.getString("flutter.orbit_chats", null)
+            val list = mutableListOf<JSONObject>()
+            if (!raw.isNullOrEmpty()) {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    if (obj.optString("id") != chatId) list.add(obj)
+                }
+            }
+
+            val msgsArr = JSONArray()
+            for ((role, text) in messages) {
+                msgsArr.put(JSONObject().apply {
+                    put("role", role)
+                    put("text", text)
+                })
+            }
+            list.add(0, JSONObject().apply {
+                put("id", chatId)
+                put("title", title)
+                put("updated", System.currentTimeMillis())
+                put("messages", msgsArr)
+            })
+
+            val finalArr = JSONArray()
+            for (i in 0 until minOf(list.size, 50)) finalArr.put(list[i])
+            prefs.edit().putString("flutter.orbit_chats", finalArr.toString()).apply()
+        } catch (e: Exception) {
+            Log.e(TAG, "No se pudo guardar el chat", e)
+        }
+    }
+
+    // ----------------------------------------------------------- Envío
+
     private fun sendMessage() {
         val prompt = inputField.text.toString().trim()
         if (prompt.isEmpty() || isBusy) return
-        if (isListening) stopVosk()
+        if (isListening || isStartingVoice) stopVosk()
 
+        cancelTyping()
         hideKeyboard()
         inputField.setText("")
 
         val token = getUserToken()
         if (token.isNullOrEmpty()) {
-            showReply("Inicia sesión en Orbit para usar el asistente.")
-            orbView.setMood(OrbitOrbView.MOOD_SAD)
-            statusLabel.text = "Sin sesión activa"
+            showReply(
+                "Inicia sesión en Orbit para usar el asistente.",
+                OrbitOrbView.MOOD_SAD, "Sin sesión activa", typed = false
+            )
             return
         }
 
-        isBusy = true
-        replyScroll.visibility = View.GONE
-        statusLabel.text = "Pensando..."
-        orbView.setMood(OrbitOrbView.MOOD_THINK)
-        startBorderPulse("#7C6BFF")
+        val apiMessages = JSONArray()
+        synchronized(messagesLock) {
+            if (sessionChatId.isEmpty()) {
+                sessionChatId = System.currentTimeMillis().toString()
+                sessionTitle = if (prompt.length > 42) prompt.substring(0, 42) + "..." else prompt
+            }
+            for ((role, text) in sessionMessages) {
+                apiMessages.put(JSONObject().apply {
+                    put("role", role)
+                    put("content", text)
+                })
+            }
+        }
 
         val finalPrompt = if (useScreenContext && screenContext.isNotEmpty()) {
             "Contenido visible en pantalla:\n$screenContext\n\nPregunta del usuario:\n$prompt"
-        } else {
-            prompt
-        }
+        } else prompt
 
-        executor.execute {
+        apiMessages.put(JSONObject().apply {
+            put("role", "user")
+            put("content", finalPrompt)
+        })
+
+        synchronized(messagesLock) { sessionMessages.add(Pair("user", prompt)) }
+        saveAsync()
+
+        val myRequest = ++requestId
+        isBusy = true
+        replyScroll.visibility = View.GONE
+        orbView.setMood(OrbitOrbView.MOOD_THINK)
+        startBorderPulse("#7C6BFF")
+        startThinkingDots()
+
+        netExecutor.execute {
             try {
-                val url = URL("https://orbit.dictolat.workers.dev/v1/chat")
-                val conn = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 25000
-                    readTimeout = 45000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("Authorization", "Bearer $token")
-                }
+                val reply = requestReply(token, finalPrompt, apiMessages)
+                synchronized(messagesLock) { sessionMessages.add(Pair("assistant", reply)) }
+                saveAsync()
 
-                val msgObj = JSONObject().apply {
-                    put("role", "user")
-                    put("content", finalPrompt)
-                }
-                val body = JSONObject().apply {
-                    put("message", finalPrompt)
-                    put("messages", JSONArray().put(msgObj))
-                }
-
-                conn.outputStream.use { os ->
-                    os.write(body.toString().toByteArray(Charsets.UTF_8))
-                }
-
-                val code = conn.responseCode
-                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-                conn.disconnect()
-
-                if (code != 200) {
-                    throw Exception("Error $code")
-                }
-
-                val reply = extractReply(JSONObject(raw)).trim()
-                if (reply.isEmpty()) {
-                    throw Exception("Respuesta vacía")
-                }
+                val styled = buildStyledReply(reply)
 
                 mainHandler.post {
+                    if (myRequest != requestId) return@post
                     isBusy = false
-                    stopBorderPulse()
-                    statusLabel.text = "Listo"
-                    orbView.setMood(OrbitOrbView.MOOD_HAPPY)
-                    showReply(reply)
+                    stopThinkingDots()
+                    showStyledReply(styled, OrbitOrbView.MOOD_HAPPY, "Listo", typed = true)
                 }
             } catch (e: Exception) {
+                Log.e(TAG, "Error de red", e)
                 mainHandler.post {
+                    if (myRequest != requestId) return@post
                     isBusy = false
+                    stopThinkingDots()
                     stopBorderPulse()
-                    statusLabel.text = "Error de conexión"
-                    orbView.setMood(OrbitOrbView.MOOD_SAD)
-                    showReply(e.message ?: "No se pudo conectar")
+                    showReply(
+                        e.message ?: "No se pudo conectar",
+                        OrbitOrbView.MOOD_SAD, "Error de conexión", typed = false
+                    )
                 }
             }
+        }
+    }
+
+    private fun requestReply(token: String, finalPrompt: String, apiMessages: JSONArray): String {
+        val conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 25000
+            readTimeout = 45000
+            doOutput = true
+            useCaches = false
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Authorization", "Bearer $token")
+        }
+        try {
+            val body = JSONObject().apply {
+                put("message", finalPrompt)
+                put("messages", apiMessages)
+            }
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            if (code != 200) throw Exception("Error $code")
+
+            val reply = extractReply(JSONObject(raw)).trim()
+            if (reply.isEmpty()) throw Exception("Respuesta vacía")
+            return reply
+        } finally {
+            conn.disconnect()
         }
     }
 
@@ -452,89 +632,158 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         return ""
     }
 
-    private fun showReply(raw: String) {
-        val cleaned = raw
-            .replace(Regex("```[\\s\\S]*?```"), "")
-            .replace("`", "")
-            .trim()
+    // ------------------------------------------------------- Respuesta
+
+    private val codeBlockRegex = Regex("```[\\s\\S]*?```")
+    private val boldRegex = Regex("\\*\\*(.+?)\\*\\*")
+
+    private fun buildStyledReply(raw: String): SpannableStringBuilder {
+        val cleaned = raw.replace(codeBlockRegex, "").replace("`", "").trim()
         val ssb = SpannableStringBuilder()
         var idx = 0
-        val boldRegex = Regex("\\*\\*(.+?)\\*\\*")
         for (match in boldRegex.findAll(cleaned)) {
-            if (match.range.first > idx) {
-                ssb.append(cleaned.substring(idx, match.range.first))
-            }
+            if (match.range.first > idx) ssb.append(cleaned.substring(idx, match.range.first))
             val start = ssb.length
             ssb.append(match.groupValues[1])
             ssb.setSpan(
-                StyleSpan(Typeface.BOLD),
-                start,
-                ssb.length,
+                StyleSpan(Typeface.BOLD), start, ssb.length,
                 Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
             )
             idx = match.range.last + 1
         }
-        if (idx < cleaned.length) {
-            ssb.append(cleaned.substring(idx))
+        if (idx < cleaned.length) ssb.append(cleaned.substring(idx))
+        return ssb
+    }
+
+    private fun showReply(raw: String, endMood: Int, endStatus: String, typed: Boolean) {
+        showStyledReply(buildStyledReply(raw), endMood, endStatus, typed)
+    }
+
+    private fun showStyledReply(
+        full: CharSequence,
+        endMood: Int,
+        endStatus: String,
+        typed: Boolean
+    ) {
+        cancelTyping()
+        replyText.text = ""
+        replyScroll.animate().cancel()
+        replyScroll.alpha = 0f
+        replyScroll.translationY = dpf(8f)
+        replyScroll.visibility = View.VISIBLE
+        replyScroll.animate()
+            .alpha(1f).translationY(0f)
+            .setDuration(160)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+
+        if (!typed || full.isEmpty()) {
+            replyText.text = full
+            finishReply(endMood, endStatus)
+            return
         }
 
-        replyText.text = ssb
-        replyScroll.visibility = View.VISIBLE
-        replyScroll.layoutParams = replyScroll.layoutParams.apply {
-            height = LinearLayout.LayoutParams.WRAP_CONTENT
+        val s = full.toString()
+        val ends = ArrayList<Int>()
+        var i = 0
+        while (i < s.length) {
+            while (i < s.length && !s[i].isWhitespace()) i++
+            while (i < s.length && s[i].isWhitespace()) i++
+            ends.add(i)
         }
-        replyScroll.post {
-            val maxH = dp(210)
-            if (replyScroll.height > maxH) {
-                replyScroll.layoutParams = replyScroll.layoutParams.apply {
-                    height = maxH
+        val step = maxOf(1, ends.size / 80)
+        var pos = 0
+
+        isTyping = true
+        statusLabel.text = "Escribiendo..."
+        orbView.setMood(OrbitOrbView.MOOD_CURIOUS)
+        startBorderPulse("#4CE0D2")
+
+        val runnable = object : Runnable {
+            override fun run() {
+                pos = minOf(pos + step, ends.size)
+                replyText.text = full.subSequence(0, ends[pos - 1])
+                replyScroll.post {
+                    val d = replyText.height - replyScroll.height
+                    if (d > 0) replyScroll.scrollTo(0, d)
+                }
+                if (pos < ends.size) {
+                    mainHandler.postDelayed(this, TYPE_TICK_MS)
+                } else {
+                    isTyping = false
+                    typeRunnable = null
+                    finishReply(endMood, endStatus)
                 }
             }
         }
+        typeRunnable = runnable
+        mainHandler.post(runnable)
     }
 
+    private fun finishReply(endMood: Int, endStatus: String) {
+        stopBorderPulse()
+        statusLabel.text = endStatus
+        orbView.setMood(endMood)
+    }
+
+    // ------------------------------------------------------------ Voz
+
     private fun toggleMic() {
-        if (isListening) {
+        if (isListening || isStartingVoice) {
             stopVosk()
             return
         }
         val granted = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.RECORD_AUDIO
+            context, Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
         if (!granted) {
-            showReply("Activa el permiso de micrófono dentro de Orbit primero.")
+            showReply(
+                "Activa el permiso de micrófono dentro de Orbit primero.",
+                OrbitOrbView.MOOD_SAD, "Sin permiso de micrófono", typed = false
+            )
             return
         }
 
         val modelDir = File(context.filesDir, "vosk-model-small-es-0.42")
-        val checkFile = File(modelDir, "conf/model.conf")
-        if (!checkFile.exists()) {
-            showReply("Abre la app Orbit unos segundos para terminar de preparar la voz.")
+        if (!File(modelDir, "conf/model.conf").exists()) {
+            showReply(
+                "Abre la app Orbit unos segundos para terminar de preparar la voz.",
+                OrbitOrbView.MOOD_NEUTRAL, "Voz no preparada", typed = false
+            )
             return
         }
 
+        cancelTyping()
         hideKeyboard()
+        isStartingVoice = true
+        val gen = ++voiceGen
         statusLabel.text = "Iniciando voz..."
         orbView.setMood(OrbitOrbView.MOOD_CURIOUS)
 
-        executor.execute {
+        netExecutor.execute {
             try {
                 val modelClass = Class.forName("org.vosk.Model")
                 val recClass = Class.forName("org.vosk.Recognizer")
                 val serviceClass = Class.forName("org.vosk.android.SpeechService")
                 val listenerClass = Class.forName("org.vosk.android.RecognitionListener")
 
-                val model = modelClass.getConstructor(String::class.java)
-                    .newInstance(modelDir.absolutePath)
+                val model = voskModel ?: synchronized(MySession::class.java) {
+                    voskModel ?: modelClass.getConstructor(String::class.java)
+                        .newInstance(modelDir.absolutePath)
+                        .also { voskModel = it }
+                }
                 val recognizer = recClass.getConstructor(modelClass, Float::class.javaPrimitiveType)
                     .newInstance(model, 16000f)
                 val service = serviceClass.getConstructor(recClass, Float::class.javaPrimitiveType)
                     .newInstance(recognizer, 16000f)
 
+                if (gen != voiceGen) {
+                    runCatching { serviceClass.getMethod("shutdown").invoke(service) }
+                    return@execute
+                }
+
                 val listener = Proxy.newProxyInstance(
-                    listenerClass.classLoader,
-                    arrayOf(listenerClass)
+                    listenerClass.classLoader, arrayOf(listenerClass)
                 ) { _, method, args ->
                     when (method.name) {
                         "hashCode" -> 0
@@ -545,8 +794,9 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
                             val partial = try {
                                 JSONObject(raw).optString("partial").trim()
                             } catch (_: Exception) { "" }
-                            if (partial.isNotEmpty() && isListening) {
+                            if (partial.isNotEmpty() && gen == voiceGen) {
                                 mainHandler.post {
+                                    if (gen != voiceGen) return@post
                                     inputField.setText(partial)
                                     inputField.setSelection(partial.length)
                                 }
@@ -558,8 +808,9 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
                             val text = try {
                                 JSONObject(raw).optString("text").trim()
                             } catch (_: Exception) { "" }
-                            if (text.isNotEmpty() && isListening) {
+                            if (text.isNotEmpty() && gen == voiceGen) {
                                 mainHandler.post {
+                                    if (gen != voiceGen) return@post
                                     stopVosk()
                                     inputField.setText(text)
                                     inputField.setSelection(text.length)
@@ -569,7 +820,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
                             null
                         }
                         "onError", "onTimeout" -> {
-                            mainHandler.post { stopVosk() }
+                            mainHandler.post { if (gen == voiceGen) stopVosk() }
                             null
                         }
                         else -> null
@@ -580,14 +831,18 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
                 serviceClass.getMethod("startListening", listenerClass).invoke(service, listener)
 
                 mainHandler.post {
+                    if (gen != voiceGen) return@post
+                    isStartingVoice = false
                     isListening = true
                     micBtn.iconColor = Color.parseColor("#4CE0D2")
                     micBtn.invalidate()
                     statusLabel.text = "Escuchando..."
                     startBorderPulse("#4CE0D2")
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.e(TAG, "Vosk no disponible", e)
                 mainHandler.post {
+                    if (gen != voiceGen) return@post
                     stopVosk()
                     statusLabel.text = "Voz no disponible"
                     orbView.setMood(OrbitOrbView.MOOD_SAD)
@@ -597,10 +852,12 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
     }
 
     private fun stopVosk() {
+        voiceGen++
         isListening = false
+        isStartingVoice = false
         micBtn.iconColor = Color.parseColor("#8C8E9E")
         micBtn.invalidate()
-        if (!isBusy) {
+        if (!isBusy && !isTyping) {
             stopBorderPulse()
             statusLabel.text = "Listo para ayudar"
             orbView.setMood(OrbitOrbView.MOOD_NEUTRAL)
@@ -608,7 +865,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         val service = voskSpeechService
         voskSpeechService = null
         if (service != null) {
-            executor.execute {
+            netExecutor.execute {
                 try {
                     service.javaClass.getMethod("stop").invoke(service)
                     service.javaClass.getMethod("shutdown").invoke(service)
@@ -617,43 +874,48 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         }
     }
 
+    // ------------------------------------------------ Contexto de pantalla
+
     override fun onHandleAssist(state: AssistState) {
         super.onHandleAssist(state)
         val structure = state.assistStructure ?: return
-        val sb = StringBuilder()
-        for (i in 0 until structure.windowNodeCount) {
-            extractNodeText(structure.getWindowNodeAt(i).rootViewNode, sb, 0)
-            if (sb.length >= 1600) break
-        }
-        val captured = sb.toString().trim()
-        mainHandler.post {
-            screenContext = if (captured.length > 1600) captured.substring(0, 1600) else captured
-            if (screenContext.isNotEmpty()) {
-                useScreenContext = true
-                updateScreenChipStyle()
-                screenChip.visibility = View.VISIBLE
-            } else {
-                screenChip.visibility = View.GONE
+        netExecutor.execute {
+            val sb = StringBuilder()
+            for (i in 0 until structure.windowNodeCount) {
+                extractNodeText(structure.getWindowNodeAt(i).rootViewNode, sb, 0)
+                if (sb.length >= MAX_SCREEN_CHARS) break
+            }
+            val captured = sb.toString().trim()
+            val clipped = if (captured.length > MAX_SCREEN_CHARS) {
+                captured.substring(0, MAX_SCREEN_CHARS)
+            } else captured
+            mainHandler.post {
+                screenContext = clipped
+                if (screenContext.isNotEmpty()) {
+                    useScreenContext = true
+                    updateScreenChipStyle()
+                    screenChip.visibility = View.VISIBLE
+                } else {
+                    screenChip.visibility = View.GONE
+                }
             }
         }
     }
 
-    private fun extractNodeText(
-        node: AssistStructure.ViewNode?,
-        sb: StringBuilder,
-        depth: Int
-    ) {
-        if (node == null || depth > 18 || sb.length >= 1600) return
+    private fun extractNodeText(node: AssistStructure.ViewNode?, sb: StringBuilder, depth: Int) {
+        if (node == null || depth > 18 || sb.length >= MAX_SCREEN_CHARS) return
         val txt = node.text?.toString()?.trim()
         if (!txt.isNullOrEmpty()) {
             if (sb.isNotEmpty()) sb.append('\n')
             sb.append(txt)
         }
         for (i in 0 until node.childCount) {
-            if (sb.length >= 1600) break
+            if (sb.length >= MAX_SCREEN_CHARS) break
             extractNodeText(node.getChildAt(i), sb, depth + 1)
         }
     }
+
+    // --------------------------------------------------------- Ciclo de vida
 
     private fun hideKeyboard() {
         val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -690,10 +952,19 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         window?.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            setSoftInputMode(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+                } else {
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                }
+            )
         }
+        resetConversationUi()
+        updateSendButton(false)
         orbView.resume()
-        cardContainer.translationY = dpf(30f)
+
+        cardContainer.translationY = dpf(24f)
         cardContainer.alpha = 0f
         cardContainer.animate()
             .translationY(0f)
@@ -706,18 +977,36 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
     override fun onHide() {
         super.onHide()
         stopVosk()
-        stopBorderPulse()
         orbView.pause()
+        resetConversationUi()
         screenContext = ""
         screenChip.visibility = View.GONE
     }
 
     override fun onDestroy() {
+        requestId++
+        cancelTyping()
+        stopThinkingDots()
         stopVosk()
         stopBorderPulse()
         orbView.pause()
-        executor.shutdownNow()
+        netExecutor.shutdown()
+        ioExecutor.shutdown()
         super.onDestroy()
+    }
+
+    // ------------------------------------------------------ Vistas internas
+
+    private class MaxHeightScrollView(
+        context: Context,
+        private val maxHeightPx: Int
+    ) : ScrollView(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(
+                widthMeasureSpec,
+                MeasureSpec.makeMeasureSpec(maxHeightPx, MeasureSpec.AT_MOST)
+            )
+        }
     }
 
     private class OrbitOrbView(context: Context) : View(context) {
@@ -732,22 +1021,17 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         private var mood = MOOD_NEUTRAL
         private var phase = 0f
         private var isBlinking = false
-        private val blinkHandler = Handler(Looper.getMainLooper())
         private var isActive = false
+        private var happyBoost = 0f
+        private val blinkHandler = Handler(Looper.getMainLooper())
 
         private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-        }
-        private val headPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-        }
+        private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        private val headPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
         private val visorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#0B0B10")
         }
-        private val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-        }
+        private val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
         private val browPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             style = Paint.Style.STROKE
@@ -757,6 +1041,17 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         private val rect = RectF()
         private var animator: ValueAnimator? = null
 
+        private var haloShader: LinearGradient? = null
+        private var haloKeyMood = -1
+        private var haloKeyR = -1f
+
+        private val thinkGlow = Color.parseColor("#667C6BFF")
+        private val curiousGlow = Color.parseColor("#664CE0D2")
+        private val thinkRing = Color.parseColor("#9B8CFF")
+        private val curiousRing = Color.parseColor("#4CE0D2")
+        private val thinkEye = Color.parseColor("#C7BFFF")
+        private val curiousEye = Color.parseColor("#7CF2E6")
+
         private val blinkRunnable = object : Runnable {
             override fun run() {
                 if (!isActive) return
@@ -765,53 +1060,39 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
                 blinkHandler.postDelayed({
                     isBlinking = false
                     invalidate()
-                    if (isActive) {
-                        blinkHandler.postDelayed(this, 3600)
-                    }
+                    if (isActive) blinkHandler.postDelayed(this, 3600)
                 }, 140)
             }
         }
 
         fun setMood(newMood: Int) {
+            if (newMood == MOOD_HAPPY && mood != MOOD_HAPPY) happyBoost = 1f
             mood = newMood
-            updateAnimationState()
             invalidate()
         }
 
         fun poke() {
-            mood = MOOD_HAPPY
-            updateAnimationState()
-            invalidate()
+            setMood(MOOD_HAPPY)
             blinkHandler.postDelayed({
-                if (mood == MOOD_HAPPY) {
-                    mood = MOOD_NEUTRAL
-                    updateAnimationState()
-                    invalidate()
-                }
+                if (mood == MOOD_HAPPY) setMood(MOOD_NEUTRAL)
             }, 900)
         }
 
-        private fun updateAnimationState() {
-            val needsLoop = isActive && (mood == MOOD_THINK || mood == MOOD_CURIOUS)
-            if (needsLoop) {
-                if (animator?.isRunning != true) {
-                    animator = ValueAnimator.ofFloat(0f, 100f).apply {
-                        duration = 100000
-                        repeatCount = ValueAnimator.INFINITE
-                        var lastTime = System.nanoTime()
-                        addUpdateListener {
-                            val now = System.nanoTime()
-                            val dt = ((now - lastTime) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                            lastTime = now
-                            phase += dt
-                            invalidate()
-                        }
-                        start()
-                    }
+        private fun ensureAnimator() {
+            if (!isActive || animator?.isRunning == true) return
+            animator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 1000
+                repeatCount = ValueAnimator.INFINITE
+                var last = System.nanoTime()
+                addUpdateListener {
+                    val now = System.nanoTime()
+                    val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    last = now
+                    phase += dt
+                    if (happyBoost > 0f) happyBoost = maxOf(0f, happyBoost - dt * 2.2f)
+                    invalidate()
                 }
-            } else {
-                animator?.cancel()
-                animator = null
+                start()
             }
         }
 
@@ -819,7 +1100,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             isActive = true
             blinkHandler.removeCallbacksAndMessages(null)
             blinkHandler.postDelayed(blinkRunnable, 2200)
-            updateAnimationState()
+            ensureAnimator()
             invalidate()
         }
 
@@ -830,38 +1111,42 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             animator = null
         }
 
+        override fun onDetachedFromWindow() {
+            pause()
+            super.onDetachedFromWindow()
+        }
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val w = width.toFloat()
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
 
+            val thinking = mood == MOOD_THINK || mood == MOOD_CURIOUS
+            val bob = if (thinking) sin(phase * 3f) * h * 0.03f else 0f
+            val breath = 1f + sin(phase * 2f) * (if (thinking) 0.035f else 0.02f) +
+                    happyBoost * 0.12f
             val cx = w / 2f
-            val bob = if (mood == MOOD_THINK || mood == MOOD_CURIOUS) {
-                sin(phase * 3f) * h * 0.03f
-            } else {
-                0f
-            }
             val cy = h / 2f + bob
-            val r = minOf(w, h) * 0.37f
+            val r = minOf(w, h) * 0.37f * breath
 
-            if (mood == MOOD_THINK || mood == MOOD_CURIOUS) {
-                val glowColor = if (mood == MOOD_THINK) {
-                    Color.parseColor("#667C6BFF")
-                } else {
-                    Color.parseColor("#664CE0D2")
+            if (thinking) {
+                if (haloShader == null || haloKeyMood != mood || haloKeyR != r) {
+                    haloShader = LinearGradient(
+                        -r, -r, r, r,
+                        if (mood == MOOD_THINK) thinkGlow else curiousGlow,
+                        Color.TRANSPARENT, Shader.TileMode.CLAMP
+                    )
+                    haloKeyMood = mood
+                    haloKeyR = r
                 }
-                haloPaint.shader = LinearGradient(
-                    cx - r, cy - r, cx + r, cy + r,
-                    glowColor, Color.TRANSPARENT, Shader.TileMode.CLAMP
-                )
-                canvas.drawCircle(cx, cy, r * 1.28f, haloPaint)
+                haloPaint.shader = haloShader
+                canvas.save()
+                canvas.translate(cx, cy)
+                canvas.drawCircle(0f, 0f, r * 1.28f, haloPaint)
+                canvas.restore()
 
-                ringPaint.color = if (mood == MOOD_THINK) {
-                    Color.parseColor("#9B8CFF")
-                } else {
-                    Color.parseColor("#4CE0D2")
-                }
+                ringPaint.color = if (mood == MOOD_THINK) thinkRing else curiousRing
                 ringPaint.strokeWidth = r * 0.1f
                 val startAngle = (phase * 220f) % 360f
                 rect.set(cx - r * 1.15f, cy - r * 1.15f, cx + r * 1.15f, cy + r * 1.15f)
@@ -891,8 +1176,8 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             val eyeH = if (isBlinking) r * 0.06f else r * 0.40f
 
             eyePaint.color = when (mood) {
-                MOOD_CURIOUS -> Color.parseColor("#7CF2E6")
-                MOOD_THINK -> Color.parseColor("#C7BFFF")
+                MOOD_CURIOUS -> curiousEye
+                MOOD_THINK -> thinkEye
                 else -> Color.WHITE
             }
 
