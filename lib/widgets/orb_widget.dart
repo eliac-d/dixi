@@ -159,7 +159,12 @@ class _OrbPainter extends CustomPainter {
     if (heart < 0.99) {
       final rect = Rect.fromCenter(center: Offset(cx, cy), width: ew, height: eh);
       final path = Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(ew / 2)));
-      canvas.drawPath(path, Paint()..color = eyeColor.withAlpha(((1 - heart) * 255).round()));
+      canvas.drawPath(
+        path,
+        Paint()
+          ..isAntiAlias = true
+          ..color = eyeColor.withAlpha(((1 - heart) * 255).round()),
+      );
       canvas.save();
       canvas.clipPath(path);
       final pad = w * 0.02;
@@ -195,7 +200,9 @@ class _OrbPainter extends CustomPainter {
     if (heart > 0.01) {
       canvas.drawPath(
         _heart(cx, cy, f.eh * w * 1.2),
-        Paint()..color = Color.fromRGBO(255, 120, 170, heart),
+        Paint()
+          ..isAntiAlias = true
+          ..color = Color.fromRGBO(255, 120, 170, heart),
       );
     }
   }
@@ -217,7 +224,9 @@ class _OrbPainter extends CustomPainter {
         Rect.fromCenter(center: Offset.zero, width: bw, height: bh),
         Radius.circular(bh / 2),
       ),
-      Paint()..color = Colors.white.withAlpha((a * 255).round()),
+      Paint()
+        ..isAntiAlias = true
+        ..color = Colors.white.withAlpha((a * 255).round()),
     );
     canvas.restore();
   }
@@ -230,15 +239,23 @@ class _OrbPainter extends CustomPainter {
     final y0 = oy + (f.ey + f.ly) * w + f.eh * w * 0.45;
     final y = y0 + d * w * 0.07;
     final alpha = (a * (1 - d * d) * 255).round().clamp(0, 255);
-    canvas.drawPath(_drop(x, y, w * 0.022), Paint()..color = const Color(0xFF9FD0FF).withAlpha(alpha));
+    canvas.drawPath(
+      _drop(x, y, w * 0.022),
+      Paint()
+        ..isAntiAlias = true
+        ..color = const Color(0xFF9FD0FF).withAlpha(alpha),
+    );
   }
 
   void _symbols(Canvas canvas, double w, double vx, double vy) {
     final stroke = Paint()
-      ..color = Colors.white.withAlpha(180)
+      ..isAntiAlias = true
+      ..color = Colors.white.withAlpha(190)
       ..style = PaintingStyle.stroke
       ..strokeWidth = w * 0.012;
-    final fill = Paint()..color = Colors.white.withAlpha(180);
+    final fill = Paint()
+      ..isAntiAlias = true
+      ..color = Colors.white.withAlpha(190);
     final r = w * 0.028;
     final y = vy - w * 0.155;
     for (var i = 0; i < 4; i++) {
@@ -283,7 +300,12 @@ class _OrbPainter extends CustomPainter {
       final alpha = (a * 255).round();
       switch (p.kind) {
         case 'heart':
-          canvas.drawPath(_heart(pos.dx, pos.dy, r * 2.4), Paint()..color = const Color(0xFFFF78AA).withAlpha(alpha));
+          canvas.drawPath(
+            _heart(pos.dx, pos.dy, r * 2.4),
+            Paint()
+              ..isAntiAlias = true
+              ..color = const Color(0xFFFF78AA).withAlpha(alpha),
+          );
           break;
         case 'exclaim':
           _glyph(canvas, '!', pos, r * 3.2, const Color(0xFFFFD86B).withAlpha(alpha));
@@ -295,14 +317,25 @@ class _OrbPainter extends CustomPainter {
           _glyph(canvas, '♪', pos, r * 3.0, Colors.white.withAlpha(alpha));
           break;
         case 'sweat':
-          canvas.drawPath(_drop(pos.dx, pos.dy, r * 0.9), Paint()..color = const Color(0xFF9FD0FF).withAlpha(alpha));
+          canvas.drawPath(
+            _drop(pos.dx, pos.dy, r * 0.9),
+            Paint()
+              ..isAntiAlias = true
+              ..color = const Color(0xFF9FD0FF).withAlpha(alpha),
+          );
           break;
         case 'spark':
-          canvas.drawPath(_star(pos.dx, pos.dy, r * 1.5), Paint()..color = const Color(0xFFFFE08A).withAlpha(alpha));
+          canvas.drawPath(
+            _star(pos.dx, pos.dy, r * 1.5),
+            Paint()
+              ..isAntiAlias = true
+              ..color = const Color(0xFFFFE08A).withAlpha(alpha),
+          );
           break;
         case 'anger':
           final rr = r * (1 + 0.18 * math.sin(c.time * 22));
           final paint = Paint()
+            ..isAntiAlias = true
             ..color = const Color(0xFFFF5A5A).withAlpha(alpha)
             ..style = PaintingStyle.stroke
             ..strokeWidth = w * 0.016
@@ -342,24 +375,43 @@ class _OrbPainter extends CustomPainter {
     final f = c.face;
     final w = size.width * 0.8;
     final tint = f.tint.clamp(0.0, 1.0).toDouble();
-    final black = Paint()..color = const Color(0xFF000000);
+    final black = Paint()
+      ..isAntiAlias = true
+      ..color = const Color(0xFF000000);
     final eyeColor = Color.lerp(Colors.white, const Color(0xFFFF8A7A), tint * 0.8)!;
     final gx = c.lookX;
     final gy = c.lookY;
-    final talk = 1 - c.level * 0.2;
+    final talk = 1 - c.level * 0.18;
 
     canvas.save();
     canvas.translate(
       size.width / 2 + (c.shakeX + gx * 0.024) * w,
-      size.height / 2 + (c.offsetY + gy * 0.016) * w,
+      size.height / 2 + (c.offsetY + gy * 0.014) * w,
     );
     canvas.rotate(f.tilt + c.tiltExtra + c.sway + gx * 0.06);
     canvas.scale(c.scaleX, c.scaleY);
+
+    final glowColor = Color.lerp(
+      Colors.white.withAlpha(28),
+      const Color(0xFFFF5A5A).withAlpha(65),
+      tint,
+    )!;
+    final glowRect = Rect.fromCenter(center: Offset.zero, width: w * 1.24, height: w * 1.16);
+    canvas.drawOval(
+      glowRect,
+      Paint()
+        ..isAntiAlias = true
+        ..shader = RadialGradient(
+          colors: [glowColor, glowColor.withAlpha(0)],
+          stops: const [0.35, 1.0],
+        ).createShader(glowRect),
+    );
 
     final body = Rect.fromCenter(center: Offset.zero, width: w, height: w * 0.92);
     canvas.drawOval(
       body,
       Paint()
+        ..isAntiAlias = true
         ..shader = RadialGradient(
           center: const Alignment(-0.3, -0.45),
           radius: 1.05,
@@ -374,26 +426,26 @@ class _OrbPainter extends CustomPainter {
     );
 
     final vx = gx * 0.035 * w;
-    final vy = w * 0.012 + gy * 0.022 * w;
-    canvas.drawRRect(
-      RRect.fromRectXY(
-        Rect.fromCenter(center: Offset(vx, vy), width: w * 0.74, height: w * 0.45),
-        w * 0.27,
-        w * 0.225,
-      ),
-      black,
+    final vy = w * 0.012 + gy * 0.018 * w;
+    final visorRRect = RRect.fromRectXY(
+      Rect.fromCenter(center: Offset(vx, vy), width: w * 0.74, height: w * 0.45),
+      w * 0.27,
+      w * 0.225,
     );
+    canvas.drawRRect(visorRRect, black);
 
+    canvas.save();
+    canvas.clipRRect(visorRRect);
     final ox = gx * 0.095 * w;
-    final oy = gy * 0.062 * w;
+    final oy = gy * 0.045 * w;
     _eye(canvas, w, f, -1, f.cl * c.blink * talk, eyeColor, black, ox, oy);
     _eye(canvas, w, f, 1, f.cr * c.blink * talk, eyeColor, black, ox, oy);
     _brow(canvas, w, f, -1, ox, oy);
     _brow(canvas, w, f, 1, ox, oy);
     _tear(canvas, w, f, -1, ox, oy);
     _tear(canvas, w, f, 1, ox, oy);
-
     if (c.phase == OrbPhase.thinking) _symbols(canvas, w, vx, vy);
+    canvas.restore();
 
     canvas.restore();
 
