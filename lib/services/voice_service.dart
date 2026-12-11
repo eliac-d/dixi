@@ -41,8 +41,9 @@ class VoiceService {
   static StreamSubscription? _partialSub;
   static StreamSubscription? _resultSub;
   static Future<String?>? _prepareFuture;
+  static Function()? _onStopCallback;
 
-  static String voice = '3';
+  static TtsVoice voice = ttsVoices[2];
   static bool isListening = false;
   static bool _isSpeaking = false;
   static int _speakSession = 0;
@@ -109,14 +110,18 @@ class VoiceService {
     required Function(String) onResult,
     Function(String)? onError,
     Function(String)? onStatus,
+    Function()? onStop,
   }) async {
     await stop();
+    _onStopCallback = onStop;
     onStatus?.call('preparando');
 
     final ready = await _initVosk(onError);
     if (!ready || _speechService == null) {
       isListening = false;
       onStatus?.call('error');
+      _onStopCallback?.call();
+      _onStopCallback = null;
       return false;
     }
 
@@ -154,6 +159,8 @@ class VoiceService {
     } catch (e) {
       isListening = false;
       onError?.call(e.toString());
+      _onStopCallback?.call();
+      _onStopCallback = null;
       return false;
     }
   }
@@ -167,6 +174,8 @@ class VoiceService {
     await _resultSub?.cancel();
     _partialSub = null;
     _resultSub = null;
+    _onStopCallback?.call();
+    _onStopCallback = null;
   }
 
   static String clean(String text) {
@@ -201,30 +210,45 @@ class VoiceService {
     return chunks;
   }
 
+  static Future<Uint8List?> _fetchTtsSafe(
+    String chunk,
+    String activeVoiceId,
+  ) async {
+    try {
+      final bytes = await ApiService.textToSpeech(chunk, activeVoiceId);
+      if (bytes.isEmpty) return null;
+      return Uint8List.fromList(bytes);
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<void> speak(
     String text, {
+    String? voiceId,
     Function()? onStart,
-    Function()? onDone,
+    Function()? onEnd,
   }) async {
     await stop();
     final chunks = _splitChunks(text);
     if (chunks.isEmpty) {
-      onDone?.call();
+      onEnd?.call();
       return;
     }
 
+    final activeVoiceId = voiceId ?? voice.id;
     _isSpeaking = true;
     final session = ++_speakSession;
     onStart?.call();
 
     try {
-      Future<Uint8List?>? nextAudio = ApiService.tts(chunks[0], voice: voice);
+      Future<Uint8List?>? nextAudio = _fetchTtsSafe(chunks[0], activeVoiceId);
       for (var i = 0; i < chunks.length; i++) {
         if (!_isSpeaking || session != _speakSession) break;
         final bytes = await nextAudio;
         if (!_isSpeaking || session != _speakSession) break;
         if (i + 1 < chunks.length) {
-          nextAudio = ApiService.tts(chunks[i + 1], voice: voice);
+          nextAudio = _fetchTtsSafe(chunks[i + 1], activeVoiceId);
         }
         if (bytes != null && bytes.isNotEmpty) {
           final completer = Completer<void>();
@@ -248,7 +272,7 @@ class VoiceService {
     } finally {
       if (session == _speakSession) {
         _isSpeaking = false;
-        onDone?.call();
+        onEnd?.call();
       }
     }
   }
