@@ -1,5 +1,5 @@
 name: asistente
-description: Asistente IA Orbit
+description: Orbit AI Assistant
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -15,7 +15,9 @@ dependencies:
   audioplayers: ^5.2.1
   google_sign_in: ^6.1.6
   flutter_tts: ^3.8.5
-  speech_to_text: ^6.5.1
+  vosk_flutter_2: ^1.0.5
+  path_provider: ^2.1.2
+  archive: ^3.6.1
   url_launcher: ^6.2.4
   shared_preferences: ^2.2.2
   flutter_overlay_window: ^0.4.3
@@ -25,15 +27,7 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^2.0.0
-  flutter_launcher_icons: ^0.13.1
-
-flutter_launcher_icons:
-  android: true
-  ios: false
-  image_path: "assets/icon.png"
+  flutter_lints: ^3.0.0
 
 flutter:
   uses-material-design: true
-  assets:
-    - assets/
