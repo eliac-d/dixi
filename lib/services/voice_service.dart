@@ -47,7 +47,7 @@ class VoiceService {
   static bool isListening = false;
   static bool _isSpeaking = false;
   static int _speakSession = 0;
-  static String _finalText = '';
+  static int _listenSession = 0;
 
   static Future<String?> prepareModel() {
     _prepareFuture ??= _ensureModelReady();
@@ -112,11 +112,16 @@ class VoiceService {
     Function(String)? onStatus,
     Function()? onStop,
   }) async {
+    if (isListening) {
+      await stopListening();
+    }
     await stop();
+    final listenSession = ++_listenSession;
     _onStopCallback = onStop;
     onStatus?.call('preparando');
 
     final ready = await _initVosk(onError);
+    if (listenSession != _listenSession) return false;
     if (!ready || _speechService == null) {
       isListening = false;
       onStatus?.call('error');
@@ -125,34 +130,38 @@ class VoiceService {
       return false;
     }
 
-    _finalText = '';
     await _partialSub?.cancel();
     await _resultSub?.cancel();
 
     _partialSub = _speechService!.onPartial().listen((raw) {
+      if (!isListening || listenSession != _listenSession) return;
       try {
         final decoded = jsonDecode(raw);
         final partial = (decoded['partial'] ?? '').toString().trim();
         if (partial.isNotEmpty) {
-          final combined = _finalText.isEmpty ? partial : '$_finalText $partial';
-          onResult(combined, false);
+          onResult(partial, false);
         }
       } catch (_) {}
     });
 
-    _resultSub = _speechService!.onResult().listen((raw) {
+    _resultSub = _speechService!.onResult().listen((raw) async {
+      if (!isListening || listenSession != _listenSession) return;
       try {
         final decoded = jsonDecode(raw);
         final text = (decoded['text'] ?? '').toString().trim();
         if (text.isNotEmpty) {
-          _finalText = _finalText.isEmpty ? text : '$_finalText $text';
-          onResult(_finalText, true);
+          await stopListening();
+          onResult(text, true);
         }
       } catch (_) {}
     });
 
     try {
       await _speechService!.start();
+      if (listenSession != _listenSession) {
+        await _speechService?.stop();
+        return false;
+      }
       isListening = true;
       onStatus?.call('listening');
       return true;
@@ -166,14 +175,15 @@ class VoiceService {
   }
 
   static Future<void> stopListening() async {
+    _listenSession++;
     isListening = false;
-    try {
-      await _speechService?.stop();
-    } catch (_) {}
     await _partialSub?.cancel();
     await _resultSub?.cancel();
     _partialSub = null;
     _resultSub = null;
+    try {
+      await _speechService?.stop();
+    } catch (_) {}
     _onStopCallback?.call();
     _onStopCallback = null;
   }
@@ -241,6 +251,9 @@ class VoiceService {
     Function()? onEnd,
     Function(String)? onError,
   }) async {
+    if (isListening) {
+      await stopListening();
+    }
     await stop();
     final chunks = _splitChunks(text);
     if (chunks.isEmpty) {
