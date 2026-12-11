@@ -96,6 +96,10 @@ class _AuthGateState extends State<AuthGate> {
         ),
       );
     }
-    return _isAuthenticated! ? const ChatScreen() : const LoginScreen();
+    return _isAuthenticated!
+        ? const ChatScreen()
+        : LoginScreen(
+            onAuthenticated: () => setState(() => _isAuthenticated = true),
+          );
   }
 }
