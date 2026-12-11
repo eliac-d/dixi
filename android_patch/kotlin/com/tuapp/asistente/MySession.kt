@@ -120,8 +120,6 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         TypedValue.COMPLEX_UNIT_DIP, value, context.resources.displayMetrics
     )
 
-    // ---------------------------------------------------------------- UI
-
     override fun onCreateContentView(): View {
         rootOverlay = FrameLayout(context).apply {
             setBackgroundColor(Color.TRANSPARENT)
@@ -153,13 +151,12 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             setStroke(dp(1), borderBase)
         }
 
-        cardContainer = LinearLayout(context).apply {
+        cardContainer = CardLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = cardBg
             setPadding(dp(16), dp(14), dp(16), dp(14))
             isClickable = true
             isFocusable = true
-            setHasOverlappingRendering(false)
         }
 
         val header = LinearLayout(context).apply {
@@ -392,8 +389,6 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         }
     }
 
-    // ------------------------------------------------------ Animaciones
-
     private fun startBorderPulse(activeColorHex: String) {
         borderAnimator?.cancel()
         val target = Color.parseColor(activeColorHex)
@@ -441,8 +436,6 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         typeRunnable = null
         isTyping = false
     }
-
-    // ----------------------------------------------------------- Datos
 
     private fun getUserToken(): String? {
         val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
@@ -495,8 +488,6 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             Log.e(TAG, "No se pudo guardar el chat", e)
         }
     }
-
-    // ----------------------------------------------------------- Envío
 
     private fun sendMessage() {
         val prompt = inputField.text.toString().trim()
@@ -632,8 +623,6 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         return ""
     }
 
-    // ------------------------------------------------------- Respuesta
-
     private val codeBlockRegex = Regex("```[\\s\\S]*?```")
     private val boldRegex = Regex("\\*\\*(.+?)\\*\\*")
 
@@ -725,8 +714,6 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         statusLabel.text = endStatus
         orbView.setMood(endMood)
     }
-
-    // ------------------------------------------------------------ Voz
 
     private fun toggleMic() {
         if (isListening || isStartingVoice) {
@@ -874,8 +861,6 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         }
     }
 
-    // ------------------------------------------------ Contexto de pantalla
-
     override fun onHandleAssist(state: AssistState) {
         super.onHandleAssist(state)
         val structure = state.assistStructure ?: return
@@ -914,8 +899,6 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             extractNodeText(node.getChildAt(i), sb, depth + 1)
         }
     }
-
-    // --------------------------------------------------------- Ciclo de vida
 
     private fun hideKeyboard() {
         val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -995,7 +978,9 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         super.onDestroy()
     }
 
-    // ------------------------------------------------------ Vistas internas
+    private class CardLayout(context: Context) : LinearLayout(context) {
+        override fun hasOverlappingRendering(): Boolean = false
+    }
 
     private class MaxHeightScrollView(
         context: Context,
