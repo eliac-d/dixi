@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vosk_flutter_2/vosk_flutter_2.dart';
 import 'api_service.dart';
 
@@ -30,6 +31,7 @@ class VoiceService {
   static const String _modelUrl =
       'https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip';
   static const String _modelFolder = 'vosk-model-small-es-0.42';
+  static const String _voiceKey = 'orbit_selected_voice';
 
   static final AudioPlayer _player = AudioPlayer();
   static final FlutterTts _fallbackTts = FlutterTts();
@@ -48,6 +50,40 @@ class VoiceService {
   static bool _isSpeaking = false;
   static int _speakSession = 0;
   static int _listenSession = 0;
+
+  static Future<void> loadSavedVoice() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_voiceKey);
+      if (raw == null || raw.isEmpty) return;
+      final d = jsonDecode(raw);
+      if (d is Map) {
+        final id = (d['id'] ?? '').toString();
+        final name = (d['name'] ?? '').toString();
+        final locale = (d['locale'] ?? 'es').toString();
+        final isLocal = d['isLocal'] == true || id.startsWith('local:');
+        if (id.isNotEmpty && name.isNotEmpty) {
+          voice = TtsVoice(id, name, locale: locale, isLocal: isLocal);
+        }
+      }
+    } catch (_) {}
+  }
+
+  static Future<void> setVoice(TtsVoice v) async {
+    voice = v;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _voiceKey,
+        jsonEncode({
+          'id': v.id,
+          'name': v.name,
+          'locale': v.locale,
+          'isLocal': v.isLocal,
+        }),
+      );
+    } catch (_) {}
+  }
 
   static Future<String?> prepareModel() {
     _prepareFuture ??= _ensureModelReady();
@@ -255,6 +291,9 @@ class VoiceService {
       await stopListening();
     }
     await stop();
+    if (voiceId == null) {
+      await loadSavedVoice();
+    }
     final chunks = _splitChunks(text);
     if (chunks.isEmpty) {
       onEnd?.call();
