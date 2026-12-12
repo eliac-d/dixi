@@ -21,7 +21,8 @@
         android:name=".MainApplication"
         android:label="Orbit"
         android:icon="@mipmap/launcher_icon"
-        android:theme="@style/LaunchTheme">
+        android:theme="@style/LaunchTheme"
+        android:hardwareAccelerated="true">
 
         <activity
             android:name=".MainActivity"
@@ -35,6 +36,28 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".OrbitAssistActivity"
+            android:exported="true"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustNothing"
+            android:showForAllUsers="true"
+            android:resizeableActivity="true">
+            <intent-filter android:priority="2147483647">
+                <action android:name="android.intent.action.VOICE_COMMAND" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
 
