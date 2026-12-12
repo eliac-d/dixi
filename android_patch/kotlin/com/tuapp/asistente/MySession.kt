@@ -14,6 +14,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.service.voice.VoiceInteractionSession
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterActivityLaunchConfigs.BackgroundMode
@@ -59,10 +60,60 @@ object AssistBridge {
 }
 
 object OrbitBridge {
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val pendingCallbacks = mutableListOf<() -> Unit>()
+    private var pendingSpeakResult: MethodChannel.Result? = null
+    private var pendingUtteranceId: String? = null
+    private var utteranceSeq = 0
     private var torchState = false
+
+    private val knownNames = mapOf(
+        "sfb" to "Mateo",
+        "sfg" to "Sofía",
+        "sfe" to "Valeria",
+        "sfd" to "Diego",
+        "esd" to "Camila",
+        "ese" to "Lucas",
+        "esf" to "Lucía",
+        "eea" to "Elena",
+        "eeb" to "Daniel",
+        "eec" to "Paula",
+        "eed" to "Carlos",
+        "eef" to "Andrés"
+    )
+
+    private val fallbackNames = listOf(
+        "Mateo", "Sofía", "Lucas", "Valentina",
+        "Diego", "Camila", "Daniel", "Lucía",
+        "Andrés", "Elena", "Gabriel", "Paula",
+        "Tomás", "Renata", "Sebastián", "Valeria"
+    )
+
+    private fun resolveVoiceLabel(voiceName: String, country: String, index: Int): String {
+        val parts = voiceName.lowercase(Locale.ROOT).split("-")
+        val code = parts.firstOrNull { knownNames.containsKey(it) }
+        val person = knownNames[code] ?: fallbackNames[index % fallbackNames.size]
+        val region = if (country.isNotEmpty()) country.uppercase(Locale.ROOT) else "ES"
+        return "$person ($region)"
+    }
+
+    private fun hasGoogleTts(context: Context): Boolean {
+        return runCatching {
+            context.packageManager.getPackageInfo("com.google.android.tts", 0)
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun completePendingSpeak(success: Boolean) {
+        mainHandler.post {
+            val res = pendingSpeakResult
+            pendingSpeakResult = null
+            pendingUtteranceId = null
+            res?.success(success)
+        }
+    }
 
     private fun ensureTts(context: Context, onReady: () -> Unit) {
         val current = tts
@@ -72,11 +123,39 @@ object OrbitBridge {
         }
         pendingCallbacks.add(onReady)
         if (current == null) {
-            tts = TextToSpeech(context.applicationContext) { status ->
+            val appCtx = context.applicationContext
+            val enginePkg = if (hasGoogleTts(appCtx)) "com.google.android.tts" else null
+            val listener = TextToSpeech.OnInitListener { status ->
                 ttsReady = (status == TextToSpeech.SUCCESS)
+                if (ttsReady) {
+                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) {}
+                        override fun onDone(utteranceId: String?) {
+                            if (utteranceId == pendingUtteranceId) {
+                                completePendingSpeak(true)
+                            }
+                        }
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(utteranceId: String?) {
+                            if (utteranceId == pendingUtteranceId) {
+                                completePendingSpeak(false)
+                            }
+                        }
+                        override fun onError(utteranceId: String?, errorCode: Int) {
+                            if (utteranceId == pendingUtteranceId) {
+                                completePendingSpeak(false)
+                            }
+                        }
+                    })
+                }
                 val callbacks = pendingCallbacks.toList()
                 pendingCallbacks.clear()
                 callbacks.forEach { it() }
+            }
+            tts = if (enginePkg != null) {
+                TextToSpeech(appCtx, listener, enginePkg)
+            } else {
+                TextToSpeech(appCtx, listener)
             }
         }
     }
@@ -97,11 +176,13 @@ object OrbitBridge {
                             it.locale.language.equals("es", ignoreCase = true)
                         }
                         val source = if (spanish.isNotEmpty()) spanish else allVoices.toList()
-                        val sorted = source.sortedBy { it.isNetworkConnectionRequired }
-                        val list = sorted.map { v ->
+                        val sorted = source.sortedWith(
+                            compareBy({ it.isNetworkConnectionRequired }, { it.locale.country }, { it.name })
+                        )
+                        val list = sorted.mapIndexed { index, v ->
                             mapOf(
                                 "id" to v.name,
-                                "name" to "${v.locale.displayLanguage} (${v.locale.country}) · ${v.name.takeLast(6)}",
+                                "name" to resolveVoiceLabel(v.name, v.locale.country, index),
                                 "locale" to v.locale.toLanguageTag()
                             )
                         }
@@ -121,6 +202,7 @@ object OrbitBridge {
                             result.success(false)
                             return@ensureTts
                         }
+                        completePendingSpeak(false)
                         if (voiceId.isNotEmpty()) {
                             engine.voices?.firstOrNull { it.name == voiceId }?.let {
                                 engine.voice = it
@@ -128,11 +210,17 @@ object OrbitBridge {
                         } else {
                             engine.language = Locale("es", "ES")
                         }
-                        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "orbit_tts")
-                        result.success(true)
+                        val uttId = "orbit_${++utteranceSeq}"
+                        pendingUtteranceId = uttId
+                        pendingSpeakResult = result
+                        val rc = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, uttId)
+                        if (rc != TextToSpeech.SUCCESS) {
+                            completePendingSpeak(false)
+                        }
                     }
                 }
                 "stop" -> {
+                    completePendingSpeak(false)
                     runCatching { tts?.stop() }
                     result.success(true)
                 }
