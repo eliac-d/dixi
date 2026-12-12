@@ -89,7 +89,8 @@ object OrbitBridge {
                 "getVoices" -> {
                     ensureTts(context) {
                         if (!ttsReady) {
-                            result.success(emptyList>())
+                            val empty = ArrayList>()
+                            result.success(empty)
                             return@ensureTts
                         }
                         val allVoices = tts?.voices.orEmpty()
