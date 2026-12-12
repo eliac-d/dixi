@@ -3,6 +3,7 @@ package com.tuapp.asistente
 import android.Manifest
 import android.animation.ValueAnimator
 import android.app.Activity
+import android.app.assist.AssistStructure
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,6 +20,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.service.voice.VoiceInteractionSession
 import android.text.Editable
 import android.text.InputType
 import android.text.Spannable
@@ -45,12 +47,121 @@ import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.lang.ref.WeakReference
 import java.lang.reflect.Proxy
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 import kotlin.math.cos
 import kotlin.math.sin
+
+object AssistBridge {
+    @Volatile var screenContext: String = ""
+    private var activeSessionRef: WeakReference<MySession>? = null
+    private var listenerRef: WeakReference<((String) -> Unit)>? = null
+
+    fun attachSession(session: MySession) {
+        activeSessionRef = WeakReference(session)
+    }
+
+    fun attachListener(listener: (String) -> Unit) {
+        listenerRef = WeakReference(listener)
+        val current = screenContext
+        if (current.isNotEmpty()) listener(current)
+    }
+
+    fun detachListener() {
+        listenerRef = null
+    }
+
+    fun updateScreenContext(text: String) {
+        screenContext = text
+        listenerRef?.get()?.invoke(text)
+    }
+
+    fun finishSession() {
+        screenContext = ""
+        activeSessionRef?.get()?.let {
+            runCatching { it.finish() }
+        }
+        activeSessionRef = null
+    }
+}
+
+class MySession(context: Context) : VoiceInteractionSession(context) {
+
+    companion object {
+        private const val MAX_SCREEN_CHARS = 1600
+    }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor()
+
+    override fun onPrepareShow(args: Bundle?, showFlags: Int) {
+        super.onPrepareShow(args, showFlags)
+        setUiEnabled(false)
+    }
+
+    override fun onShow(args: Bundle?, showFlags: Int) {
+        super.onShow(args, showFlags)
+        AssistBridge.attachSession(this)
+        AssistBridge.updateScreenContext("")
+
+        val intent = Intent(context, OrbitAssistActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+
+        val launched = if (Build.VERSION.SDK_INT >= 34) {
+            runCatching {
+                VoiceInteractionSession::class.java
+                    .getMethod("startAssistantActivity", Intent::class.java)
+                    .invoke(this, intent)
+                true
+            }.getOrDefault(false)
+        } else false
+
+        if (!launched) {
+            context.startActivity(intent)
+        }
+    }
+
+    override fun onHandleAssist(state: AssistState) {
+        super.onHandleAssist(state)
+        val structure = state.assistStructure ?: return
+        worker.execute {
+            val sb = StringBuilder()
+            for (i in 0 until structure.windowNodeCount) {
+                extractNodeText(structure.getWindowNodeAt(i).rootViewNode, sb, 0)
+                if (sb.length >= MAX_SCREEN_CHARS) break
+            }
+            val captured = sb.toString().trim()
+            val clipped = if (captured.length > MAX_SCREEN_CHARS) {
+                captured.substring(0, MAX_SCREEN_CHARS)
+            } else captured
+            mainHandler.post {
+                AssistBridge.updateScreenContext(clipped)
+            }
+        }
+    }
+
+    private fun extractNodeText(node: AssistStructure.ViewNode?, sb: StringBuilder, depth: Int) {
+        if (node == null || depth > 18 || sb.length >= MAX_SCREEN_CHARS) return
+        val txt = node.text?.toString()?.trim()
+        if (!txt.isNullOrEmpty()) {
+            if (sb.isNotEmpty()) sb.append('\n')
+            sb.append(txt)
+        }
+        for (i in 0 until node.childCount) {
+            if (sb.length >= MAX_SCREEN_CHARS) break
+            extractNodeText(node.getChildAt(i), sb, depth + 1)
+        }
+    }
+
+    override fun onDestroy() {
+        worker.shutdown()
+        super.onDestroy()
+    }
+}
 
 class OrbitAssistActivity : Activity() {
 
