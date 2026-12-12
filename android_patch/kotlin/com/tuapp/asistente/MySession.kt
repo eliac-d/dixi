@@ -21,6 +21,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.service.voice.VoiceInteractionSession
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.text.Editable
 import android.text.InputType
 import android.text.Spannable
@@ -171,6 +174,7 @@ class OrbitAssistActivity : Activity() {
         private const val BORDER_BASE = "#222530"
         private const val MAX_REPLY_HEIGHT_DP = 220
         private const val TYPE_TICK_MS = 45L
+        private const val REQ_MIC = 1001
 
         @Volatile private var voskModel: Any? = null
     }
@@ -203,6 +207,7 @@ class OrbitAssistActivity : Activity() {
     private var voiceGen = 0
     private var requestId = 0
     private var voskSpeechService: Any? = null
+    private var nativeRecognizer: SpeechRecognizer? = null
 
     private var sessionChatId = ""
     private var sessionTitle = ""
@@ -282,6 +287,24 @@ class OrbitAssistActivity : Activity() {
         orbView.pause()
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_MIC) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                toggleMic()
+            } else {
+                showReply(
+                    "Activa el permiso de micrófono dentro de Orbit primero.",
+                    OrbitOrbView.MOOD_SAD, "Sin permiso de micrófono", typed = false
+                )
+            }
+        }
+    }
+
     private fun animateEnter() {
         cardWrapper.animate().cancel()
         cardWrapper.alpha = 0f
@@ -314,6 +337,11 @@ class OrbitAssistActivity : Activity() {
                         ): WindowInsets {
                             applyImeOffset(insets)
                             return insets
+                        }
+
+                        override fun onEnd(animation: WindowInsetsAnimation) {
+                            super.onEnd(animation)
+                            rootOverlay.rootWindowInsets?.let { applyImeOffset(it) }
                         }
                     }
                 )
@@ -916,6 +944,32 @@ class OrbitAssistActivity : Activity() {
         orbView.setMood(endMood)
     }
 
+    private fun findVoskModelDir(): File? {
+        val roots = listOf(
+            filesDir,
+            cacheDir,
+            getDir("flutter", Context.MODE_PRIVATE)
+        )
+        for (root in roots) {
+            val found = scanForVoskModel(root, 0)
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun scanForVoskModel(dir: File?, depth: Int): File? {
+        if (dir == null || !dir.isDirectory || depth > 4) return null
+        if (File(dir, "conf/model.conf").exists()) return dir
+        val children = dir.listFiles() ?: return null
+        for (child in children) {
+            if (child.isDirectory) {
+                val found = scanForVoskModel(child, depth + 1)
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+
     private fun toggleMic() {
         if (isListening || isStartingVoice) {
             stopVosk()
@@ -925,19 +979,7 @@ class OrbitAssistActivity : Activity() {
             this, Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
         if (!granted) {
-            showReply(
-                "Activa el permiso de micrófono dentro de Orbit primero.",
-                OrbitOrbView.MOOD_SAD, "Sin permiso de micrófono", typed = false
-            )
-            return
-        }
-
-        val modelDir = File(filesDir, "vosk-model-small-es-0.42")
-        if (!File(modelDir, "conf/model.conf").exists()) {
-            showReply(
-                "Abre la app Orbit unos segundos para terminar de preparar la voz.",
-                OrbitOrbView.MOOD_NEUTRAL, "Voz no preparada", typed = false
-            )
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
             return
         }
 
@@ -947,6 +989,12 @@ class OrbitAssistActivity : Activity() {
         val gen = ++voiceGen
         statusLabel.text = "Iniciando voz..."
         orbView.setMood(OrbitOrbView.MOOD_CURIOUS)
+
+        val modelDir = findVoskModelDir()
+        if (modelDir == null) {
+            startNativeSpeechRecognizer(gen)
+            return
+        }
 
         netExecutor.execute {
             try {
@@ -1028,13 +1076,88 @@ class OrbitAssistActivity : Activity() {
                     startBorderPulse("#5EEAD4")
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Vosk no disponible", e)
+                Log.e(TAG, "Vosk no disponible, usando reconocimiento nativo", e)
                 mainHandler.post {
-                    if (gen != voiceGen) return@post
-                    stopVosk()
-                    statusLabel.text = "Voz no disponible"
-                    orbView.setMood(OrbitOrbView.MOOD_SAD)
+                    if (gen == voiceGen) startNativeSpeechRecognizer(gen)
                 }
+            }
+        }
+    }
+
+    private fun startNativeSpeechRecognizer(gen: Int) {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            stopVosk()
+            statusLabel.text = "Voz no disponible"
+            orbView.setMood(OrbitOrbView.MOOD_SAD)
+            return
+        }
+        try {
+            nativeRecognizer?.destroy()
+            val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            nativeRecognizer = recognizer
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    if (gen != voiceGen) return
+                    isStartingVoice = false
+                    isListening = true
+                    micBtn.iconColor = Color.parseColor("#5EEAD4")
+                    micBtn.invalidate()
+                    statusLabel.text = "Escuchando..."
+                    startBorderPulse("#5EEAD4")
+                }
+
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+
+                override fun onError(error: Int) {
+                    if (gen == voiceGen) stopVosk()
+                }
+
+                override fun onPartialResults(partialResults: Bundle?) {
+                    if (gen != voiceGen) return
+                    val partial = partialResults
+                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()?.trim() ?: ""
+                    if (partial.isNotEmpty()) {
+                        inputField.setText(partial)
+                        inputField.setSelection(partial.length)
+                    }
+                }
+
+                override fun onResults(results: Bundle?) {
+                    if (gen != voiceGen) return
+                    val text = results
+                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()?.trim() ?: ""
+                    stopVosk()
+                    if (text.isNotEmpty()) {
+                        inputField.setText(text)
+                        inputField.setSelection(text.length)
+                        sendMessage()
+                    }
+                }
+
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                )
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            recognizer.startListening(intent)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error al iniciar SpeechRecognizer", e)
+            if (gen == voiceGen) {
+                stopVosk()
+                statusLabel.text = "Voz no disponible"
+                orbView.setMood(OrbitOrbView.MOOD_SAD)
             }
         }
     }
@@ -1049,6 +1172,13 @@ class OrbitAssistActivity : Activity() {
             stopBorderPulse()
             statusLabel.text = "Listo para ayudar"
             orbView.setMood(OrbitOrbView.MOOD_NEUTRAL)
+        }
+        nativeRecognizer?.let { rec ->
+            nativeRecognizer = null
+            runCatching {
+                rec.stopListening()
+                rec.destroy()
+            }
         }
         val service = voskSpeechService
         voskSpeechService = null
@@ -1066,6 +1196,11 @@ class OrbitAssistActivity : Activity() {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
         imm?.hideSoftInputFromWindow(inputField.windowToken, 0)
         inputField.clearFocus()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            rootOverlay.postDelayed({
+                rootOverlay.rootWindowInsets?.let { applyImeOffset(it) }
+            }, 180)
+        }
     }
 
     private fun openMainApp() {
