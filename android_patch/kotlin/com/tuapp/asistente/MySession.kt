@@ -2,7 +2,7 @@ package com.tuapp.asistente
 
 import android.Manifest
 import android.animation.ValueAnimator
-import android.app.assist.AssistStructure
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,7 +19,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.service.voice.VoiceInteractionSession
 import android.text.Editable
 import android.text.InputType
 import android.text.Spannable
@@ -53,13 +52,12 @@ import java.util.concurrent.Executors
 import kotlin.math.cos
 import kotlin.math.sin
 
-class MySession(context: Context) : VoiceInteractionSession(context) {
+class OrbitAssistActivity : Activity() {
 
     companion object {
-        private const val TAG = "OrbitSession"
+        private const val TAG = "OrbitAssistActivity"
         private const val API_URL = "https://orbit.dictolat.workers.dev/v1/chat"
         private const val BORDER_BASE = "#222530"
-        private const val MAX_SCREEN_CHARS = 1600
         private const val MAX_REPLY_HEIGHT_DP = 220
         private const val TYPE_TICK_MS = 45L
 
@@ -67,7 +65,6 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
-
     private val netExecutor = Executors.newCachedThreadPool()
     private val ioExecutor = Executors.newSingleThreadExecutor()
 
@@ -88,7 +85,6 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
     private var borderAnimator: ValueAnimator? = null
     private var screenContext = ""
     private var useScreenContext = true
-    private var hasGainedFocus = false
     private var isBusy = false
     private var isListening = false
     private var isStartingVoice = false
@@ -116,30 +112,83 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
     private val borderBase by lazy { Color.parseColor(BORDER_BASE) }
 
     private fun dp(value: Int): Int = TypedValue.applyDimension(
-        TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), context.resources.displayMetrics
+        TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics
     ).toInt()
 
     private fun dpf(value: Float): Float = TypedValue.applyDimension(
-        TypedValue.COMPLEX_UNIT_DIP, value, context.resources.displayMetrics
+        TypedValue.COMPLEX_UNIT_DIP, value, resources.displayMetrics
     )
 
-    override fun onCreateContentView(): View {
-        window?.window?.setSoftInputMode(
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) 0x30
-            else WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        )
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
 
-        rootOverlay = FrameLayout(context).apply {
-            setBackgroundColor(Color.TRANSPARENT)
-            setOnClickListener { closeSession() }
+        window.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            statusBarColor = Color.TRANSPARENT
+            navigationBarColor = Color.TRANSPARENT
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                setDecorFitsSystemWindows(false)
+                setSoftInputMode(0x30)
+            } else {
+                setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            }
+        }
 
-            viewTreeObserver.addOnWindowFocusChangeListener { hasFocus ->
-                if (hasFocus) {
-                    hasGainedFocus = true
-                } else if (hasGainedFocus) {
-                    closeSession()
+        setContentView(buildContentView())
+
+        AssistBridge.attachListener { captured ->
+            mainHandler.post {
+                screenContext = captured
+                if (screenContext.isNotEmpty()) {
+                    useScreenContext = true
+                    updateScreenChipStyle()
+                    screenChip.visibility = View.VISIBLE
+                } else {
+                    screenChip.visibility = View.GONE
                 }
             }
+        }
+
+        animateEnter()
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        resetConversationUi()
+        updateSendButton(false)
+        animateEnter()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        orbView.resume()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        orbView.pause()
+    }
+
+    private fun animateEnter() {
+        cardWrapper.animate().cancel()
+        cardWrapper.alpha = 0f
+        cardWrapper.scaleX = 0.97f
+        cardWrapper.scaleY = 0.97f
+        cardWrapper.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(180)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+    }
+
+    private fun buildContentView(): View {
+        rootOverlay = FrameLayout(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            setOnClickListener { closeSession() }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 setOnApplyWindowInsetsListener { _, insets ->
@@ -167,9 +216,9 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             setStroke(dp(1), borderBase)
         }
 
-        cardWrapper = FrameLayout(context)
+        cardWrapper = FrameLayout(this)
 
-        cardContainer = CardLayout(context).apply {
+        cardContainer = CardLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = cardBg
             setPadding(dp(16), dp(14), dp(16), dp(14))
@@ -177,25 +226,25 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             isFocusable = true
         }
 
-        val header = LinearLayout(context).apply {
+        val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        orbView = OrbitOrbView(context).apply { setOnClickListener { poke() } }
+        orbView = OrbitOrbView(this).apply { setOnClickListener { poke() } }
         header.addView(orbView, LinearLayout.LayoutParams(dp(38), dp(38)))
 
-        val titleCol = LinearLayout(context).apply {
+        val titleCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), 0, dp(8), 0)
         }
-        val titleText = TextView(context).apply {
+        val titleText = TextView(this).apply {
             text = "Orbit"
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        statusLabel = TextView(context).apply {
+        statusLabel = TextView(this).apply {
             text = "Listo para ayudar"
             setTextColor(Color.parseColor("#8E95A5"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
@@ -207,7 +256,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         )
 
-        screenChip = TextView(context).apply {
+        screenChip = TextView(this).apply {
             text = "Pantalla"
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
@@ -231,13 +280,13 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             ).apply { marginEnd = dp(6) }
         )
 
-        val openBtn = VectorIconView(context, VectorIconView.TYPE_OPEN).apply {
+        val openBtn = VectorIconView(this, VectorIconView.TYPE_OPEN).apply {
             setPadding(dp(8), dp(8), dp(8), dp(8))
             setOnClickListener { openMainApp() }
         }
         header.addView(openBtn, LinearLayout.LayoutParams(dp(34), dp(34)))
 
-        val closeBtn = VectorIconView(context, VectorIconView.TYPE_CLOSE).apply {
+        val closeBtn = VectorIconView(this, VectorIconView.TYPE_CLOSE).apply {
             setPadding(dp(8), dp(8), dp(8), dp(8))
             setOnClickListener { closeSession() }
         }
@@ -245,13 +294,13 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
 
         cardContainer.addView(header)
 
-        replyText = TextView(context).apply {
+        replyText = TextView(this).apply {
             setTextColor(Color.parseColor("#F1F3F9"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setLineSpacing(dpf(3.5f), 1.0f)
             setPadding(dp(4), dp(2), dp(4), dp(4))
         }
-        replyScroll = MaxHeightScrollView(context, dp(MAX_REPLY_HEIGHT_DP)).apply {
+        replyScroll = MaxHeightScrollView(this, dp(MAX_REPLY_HEIGHT_DP)).apply {
             visibility = View.GONE
             isVerticalScrollBarEnabled = true
             background = GradientDrawable().apply {
@@ -275,7 +324,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             ).apply { topMargin = dp(10) }
         )
 
-        val inputRow = LinearLayout(context).apply {
+        val inputRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(6), dp(4), dp(6), dp(4))
@@ -286,13 +335,13 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             }
         }
 
-        micBtn = VectorIconView(context, VectorIconView.TYPE_MIC).apply {
+        micBtn = VectorIconView(this, VectorIconView.TYPE_MIC).apply {
             setPadding(dp(8), dp(8), dp(8), dp(8))
             setOnClickListener { toggleMic() }
         }
         inputRow.addView(micBtn, LinearLayout.LayoutParams(dp(40), dp(40)))
 
-        inputField = EditText(context).apply {
+        inputField = EditText(this).apply {
             hint = "Pregunta a Orbit..."
             setHintTextColor(Color.parseColor("#7D8394"))
             setTextColor(Color.WHITE)
@@ -326,12 +375,12 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         )
 
-        sendBtn = FrameLayout(context).apply {
+        sendBtn = FrameLayout(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.WHITE)
             }
-            val arrow = VectorIconView(context, VectorIconView.TYPE_SEND).apply {
+            val arrow = VectorIconView(this@OrbitAssistActivity, VectorIconView.TYPE_SEND).apply {
                 iconColor = Color.BLACK
             }
             addView(arrow, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
@@ -348,7 +397,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             ).apply { topMargin = dp(12) }
         )
 
-        pulseBorder = PulseBorderView(context, dpf(28f), dpf(1.3f)).apply {
+        pulseBorder = PulseBorderView(this, dpf(28f), dpf(1.3f)).apply {
             visibility = View.GONE
             alpha = 0f
         }
@@ -377,7 +426,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             ).apply {
                 leftMargin = dp(12)
                 rightMargin = dp(12)
-                bottomMargin = dp(18)
+                bottomMargin = dp(24)
             }
         )
 
@@ -388,7 +437,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         val imeBottom = insets.getInsets(WindowInsets.Type.ime()).bottom
         val navBottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
-        cardWrapper.translationY = -maxOf(0, imeBottom - navBottom).toFloat()
+        cardWrapper.translationY = -maxOf(imeBottom, navBottom).toFloat()
     }
 
     private fun updateSendButton(enabled: Boolean) {
@@ -475,7 +524,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
     }
 
     private fun getUserToken(): String? {
-        val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
         return prefs.getString("flutter.orbit_api_token", null)
     }
 
@@ -493,7 +542,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         messages: List<Pair<String, String>>
     ) {
         try {
-            val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
             val raw = prefs.getString("flutter.orbit_chats", null)
             val list = mutableListOf<JSONObject>()
             if (!raw.isNullOrEmpty()) {
@@ -762,7 +811,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             return
         }
         val granted = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.RECORD_AUDIO
+            this, Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
         if (!granted) {
             showReply(
@@ -772,7 +821,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
             return
         }
 
-        val modelDir = File(context.filesDir, "vosk-model-small-es-0.42")
+        val modelDir = File(filesDir, "vosk-model-small-es-0.42")
         if (!File(modelDir, "conf/model.conf").exists()) {
             showReply(
                 "Abre la app Orbit unos segundos para terminar de preparar la voz.",
@@ -795,7 +844,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
                 val serviceClass = Class.forName("org.vosk.android.SpeechService")
                 val listenerClass = Class.forName("org.vosk.android.RecognitionListener")
 
-                val model = voskModel ?: synchronized(MySession::class.java) {
+                val model = voskModel ?: synchronized(OrbitAssistActivity::class.java) {
                     voskModel ?: modelClass.getConstructor(String::class.java)
                         .newInstance(modelDir.absolutePath)
                         .also { voskModel = it }
@@ -816,7 +865,7 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
                     when (method.name) {
                         "hashCode" -> 0
                         "equals" -> false
-                        "toString" -> "VoskSessionListener"
+                        "toString" -> "VoskAssistListener"
                         "onPartialResult" -> {
                             val raw = args?.firstOrNull()?.toString() ?: ""
                             val partial = try {
@@ -902,47 +951,8 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         }
     }
 
-    override fun onHandleAssist(state: AssistState) {
-        super.onHandleAssist(state)
-        val structure = state.assistStructure ?: return
-        netExecutor.execute {
-            val sb = StringBuilder()
-            for (i in 0 until structure.windowNodeCount) {
-                extractNodeText(structure.getWindowNodeAt(i).rootViewNode, sb, 0)
-                if (sb.length >= MAX_SCREEN_CHARS) break
-            }
-            val captured = sb.toString().trim()
-            val clipped = if (captured.length > MAX_SCREEN_CHARS) {
-                captured.substring(0, MAX_SCREEN_CHARS)
-            } else captured
-            mainHandler.post {
-                screenContext = clipped
-                if (screenContext.isNotEmpty()) {
-                    useScreenContext = true
-                    updateScreenChipStyle()
-                    screenChip.visibility = View.VISIBLE
-                } else {
-                    screenChip.visibility = View.GONE
-                }
-            }
-        }
-    }
-
-    private fun extractNodeText(node: AssistStructure.ViewNode?, sb: StringBuilder, depth: Int) {
-        if (node == null || depth > 18 || sb.length >= MAX_SCREEN_CHARS) return
-        val txt = node.text?.toString()?.trim()
-        if (!txt.isNullOrEmpty()) {
-            if (sb.isNotEmpty()) sb.append('\n')
-            sb.append(txt)
-        }
-        for (i in 0 until node.childCount) {
-            if (sb.length >= MAX_SCREEN_CHARS) break
-            extractNodeText(node.getChildAt(i), sb, depth + 1)
-        }
-    }
-
     private fun hideKeyboard() {
-        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
         imm?.hideSoftInputFromWindow(inputField.windowToken, 0)
         inputField.clearFocus()
     }
@@ -950,22 +960,20 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
     private fun openMainApp() {
         stopVosk()
         hideKeyboard()
-        val intent = Intent(context, MainActivity::class.java).apply {
+        val intent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(intent)
-        hide()
+        startActivity(intent)
+        closeSession()
     }
 
     private fun closeSession() {
-        hasGainedFocus = false
         stopVosk()
         hideKeyboard()
-        hide()
-    }
-
-    override fun onCloseSystemDialogs() {
-        closeSession()
+        AssistBridge.detachListener()
+        AssistBridge.finishSession()
+        finish()
+        overridePendingTransition(0, 0)
     }
 
     override fun onBackPressed() {
@@ -976,45 +984,6 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         closeSession()
     }
 
-    override fun onShow(args: Bundle?, showFlags: Int) {
-        super.onShow(args, showFlags)
-        hasGainedFocus = false
-        window?.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setSoftInputMode(
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) 0x30
-                else WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-            )
-        }
-        resetConversationUi()
-        updateSendButton(false)
-        orbView.resume()
-
-        cardWrapper.animate().cancel()
-        cardWrapper.alpha = 0f
-        cardWrapper.scaleX = 0.97f
-        cardWrapper.scaleY = 0.97f
-        cardWrapper.animate()
-            .alpha(1f)
-            .scaleX(1f)
-            .scaleY(1f)
-            .setDuration(180)
-            .setInterpolator(DecelerateInterpolator())
-            .start()
-    }
-
-    override fun onHide() {
-        super.onHide()
-        hasGainedFocus = false
-        stopVosk()
-        orbView.pause()
-        resetConversationUi()
-        screenContext = ""
-        screenChip.visibility = View.GONE
-        if (Build.VERSION.SDK_INT <= 33) finish()
-    }
-
     override fun onDestroy() {
         requestId++
         cancelTyping()
@@ -1022,6 +991,8 @@ class MySession(context: Context) : VoiceInteractionSession(context) {
         stopVosk()
         stopBorderPulse()
         orbView.pause()
+        AssistBridge.detachListener()
+        AssistBridge.finishSession()
         netExecutor.shutdown()
         ioExecutor.shutdown()
         super.onDestroy()
