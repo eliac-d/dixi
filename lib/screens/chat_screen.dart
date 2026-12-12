@@ -38,6 +38,14 @@ class _ChatScreenState extends State<ChatScreen> {
   String _animatedText = '';
 
   @override
+  void initState() {
+    super.initState();
+    VoiceService.loadSavedVoice().then((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
   void dispose() {
     _typingTimer?.cancel();
     VoiceService.stop();
@@ -539,7 +547,8 @@ class _ChatScreenState extends State<ChatScreen> {
                               ),
                               onTap: () async {
                                 await VoiceService.stop();
-                                setState(() => VoiceService.voice = v);
+                                await VoiceService.setVoice(v);
+                                if (mounted) setState(() {});
                                 if (ctx.mounted) Navigator.pop(ctx);
                               },
                             ),
