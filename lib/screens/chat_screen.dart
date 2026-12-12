@@ -347,103 +347,210 @@ class _ChatScreenState extends State<ChatScreen> {
   void _pickVoice() {
     String? previewingId;
     bool loadingPreview = false;
+    final voicesFuture = ApiService.getAllVoices();
 
-    showModalBottomSheet(
+    showDialog(
       context: context,
-      backgroundColor: const Color(0xFF141417),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      barrierColor: Colors.black54,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => SafeArea(
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            children: [
-              for (final v in ttsVoices)
-                ListTile(
-                  title: Text(v.name, style: const TextStyle(color: Colors.white)),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
+        builder: (ctx, setModalState) => Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+          child: Container(
+            width: 300,
+            constraints: const BoxConstraints(maxHeight: 340),
+            decoration: BoxDecoration(
+              color: const Color(0xFF141417),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: const Color(0xFF26262C)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.45),
+                  blurRadius: 24,
+                  offset: const Offset(0, 12),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 14, 10, 10),
+                  child: Row(
                     children: [
+                      const Text(
+                        'Voces de Orbit',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const Spacer(),
                       IconButton(
-                        icon: previewingId == v.id && loadingPreview
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : Icon(
-                                previewingId == v.id
-                                    ? Icons.stop_rounded
-                                    : Icons.play_arrow_rounded,
-                                color: Colors.white70,
-                              ),
-                        onPressed: () async {
-                          if (previewingId == v.id) {
-                            await VoiceService.stop();
-                            if (ctx.mounted) {
-                              setModalState(() {
-                                previewingId = null;
-                                loadingPreview = false;
-                              });
-                            }
-                            return;
-                          }
-                          setModalState(() {
-                            previewingId = v.id;
-                            loadingPreview = true;
-                          });
-                          final firstName = v.name.split(' ').first;
-                          await VoiceService.speak(
-                            'Hola, soy $firstName, así suena mi voz en Orbit.',
-                            voiceId: v.id,
-                            onStart: (_) {
-                              if (ctx.mounted) {
-                                setModalState(() => loadingPreview = false);
-                              }
-                            },
-                            onEnd: () {
-                              if (ctx.mounted) {
-                                setModalState(() {
-                                  previewingId = null;
-                                  loadingPreview = false;
-                                });
-                              }
-                            },
-                            onError: (err) {
-                              if (ctx.mounted) {
-                                setModalState(() {
-                                  previewingId = null;
-                                  loadingPreview = false;
-                                });
-                              }
-                              if (mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(err),
-                                    backgroundColor: const Color(0xFF27272A),
-                                  ),
-                                );
-                              }
-                            },
-                          );
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: Color(0xFF8A8A96),
+                          size: 20,
+                        ),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        onPressed: () {
+                          VoiceService.stop();
+                          Navigator.pop(ctx);
                         },
                       ),
-                      if (v.id == VoiceService.voice.id)
-                        const Icon(Icons.check, color: Colors.white),
                     ],
                   ),
-                  onTap: () async {
-                    await VoiceService.stop();
-                    setState(() => VoiceService.voice = v);
-                    if (ctx.mounted) Navigator.pop(ctx);
-                  },
                 ),
-            ],
+                const Divider(color: Color(0xFF26262C), height: 1),
+                Flexible(
+                  child: FutureBuilder<List<TtsVoice>>(
+                    future: voicesFuture,
+                    initialData: ttsVoices,
+                    builder: (context, snapshot) {
+                      final voices = snapshot.data ?? ttsVoices;
+                      return ListView.builder(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                        itemCount: voices.length,
+                        itemBuilder: (context, i) {
+                          final v = voices[i];
+                          final selected = v.id == VoiceService.voice.id;
+                          final isPreview = previewingId == v.id;
+                          return Container(
+                            margin: const EdgeInsets.symmetric(vertical: 2),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? const Color(0xFF1C1C21)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: ListTile(
+                              dense: true,
+                              visualDensity: VisualDensity.compact,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 2,
+                              ),
+                              title: Text(
+                                v.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: selected ? Colors.white : const Color(0xFFD4D4D8),
+                                  fontSize: 13.5,
+                                  fontWeight:
+                                      selected ? FontWeight.w600 : FontWeight.normal,
+                                ),
+                              ),
+                              subtitle: v.isLocal
+                                  ? const Text(
+                                      'Local del dispositivo',
+                                      style: TextStyle(
+                                        color: Color(0xFF5EEAD4),
+                                        fontSize: 11,
+                                      ),
+                                    )
+                                  : null,
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(
+                                      minWidth: 32,
+                                      minHeight: 32,
+                                    ),
+                                    icon: isPreview && loadingPreview
+                                        ? const SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white,
+                                            ),
+                                          )
+                                        : Icon(
+                                            isPreview
+                                                ? Icons.stop_rounded
+                                                : Icons.play_arrow_rounded,
+                                            color: Colors.white70,
+                                            size: 20,
+                                          ),
+                                    onPressed: () async {
+                                      if (previewingId == v.id) {
+                                        await VoiceService.stop();
+                                        if (ctx.mounted) {
+                                          setModalState(() {
+                                            previewingId = null;
+                                            loadingPreview = false;
+                                          });
+                                        }
+                                        return;
+                                      }
+                                      setModalState(() {
+                                        previewingId = v.id;
+                                        loadingPreview = true;
+                                      });
+                                      final firstName = v.name.split(' ').first;
+                                      await VoiceService.speak(
+                                        'Hola, soy $firstName, así suena mi voz en Orbit.',
+                                        voiceId: v.id,
+                                        onStart: (_) {
+                                          if (ctx.mounted) {
+                                            setModalState(() => loadingPreview = false);
+                                          }
+                                        },
+                                        onEnd: () {
+                                          if (ctx.mounted) {
+                                            setModalState(() {
+                                              previewingId = null;
+                                              loadingPreview = false;
+                                            });
+                                          }
+                                        },
+                                        onError: (err) {
+                                          if (ctx.mounted) {
+                                            setModalState(() {
+                                              previewingId = null;
+                                              loadingPreview = false;
+                                            });
+                                          }
+                                          if (mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(
+                                                content: Text(err),
+                                                backgroundColor: const Color(0xFF27272A),
+                                              ),
+                                            );
+                                          }
+                                        },
+                                      );
+                                    },
+                                  ),
+                                  if (selected)
+                                    const Icon(
+                                      Icons.check_rounded,
+                                      color: Color(0xFF5EEAD4),
+                                      size: 18,
+                                    ),
+                                ],
+                              ),
+                              onTap: () async {
+                                await VoiceService.stop();
+                                setState(() => VoiceService.voice = v);
+                                if (ctx.mounted) Navigator.pop(ctx);
+                              },
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -788,12 +895,17 @@ class _ChatScreenState extends State<ChatScreen> {
                 onSubmitted: (_) => _sendMessage(),
               ),
             ),
-            TextButton.icon(
-              onPressed: _pickVoice,
-              icon: const Icon(Icons.volume_up, color: Color(0xFF8A8A96), size: 18),
-              label: Text(
-                VoiceService.voice.name,
-                style: const TextStyle(color: Color(0xFF8A8A96), fontSize: 13),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 110),
+              child: TextButton.icon(
+                onPressed: _pickVoice,
+                icon: const Icon(Icons.volume_up, color: Color(0xFF8A8A96), size: 18),
+                label: Text(
+                  VoiceService.voice.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Color(0xFF8A8A96), fontSize: 13),
+                ),
               ),
             ),
             Container(
