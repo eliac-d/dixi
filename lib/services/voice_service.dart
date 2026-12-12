@@ -267,6 +267,14 @@ class VoiceService {
     _invokeOnStart(onStart, chunks.join(' ').length * 70);
 
     try {
+      if (ApiService.isLocalVoice(activeVoiceId)) {
+        for (var i = 0; i < chunks.length; i++) {
+          if (!_isSpeaking || session != _speakSession) break;
+          await ApiService.speakLocal(chunks[i], activeVoiceId);
+        }
+        return;
+      }
+
       Future<Uint8List?>? nextAudio = _fetchTtsSafe(chunks[0], activeVoiceId);
       for (var i = 0; i < chunks.length; i++) {
         if (!_isSpeaking || session != _speakSession) break;
@@ -306,6 +314,7 @@ class VoiceService {
   static Future<void> stop() async {
     _speakSession++;
     _isSpeaking = false;
+    await ApiService.stopLocalSpeech();
     try {
       await _player.stop();
     } catch (_) {}
