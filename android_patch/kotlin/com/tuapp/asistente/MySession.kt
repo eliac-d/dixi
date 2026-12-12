@@ -89,8 +89,7 @@ object OrbitBridge {
                 "getVoices" -> {
                     ensureTts(context) {
                         if (!ttsReady) {
-                            val empty = ArrayList>()
-                            result.success(empty)
+                            result.success(emptyList<Any>())
                             return@ensureTts
                         }
                         val allVoices = tts?.voices.orEmpty()
@@ -309,7 +308,7 @@ class OrbitAssistActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         OrbitBridge.register(this, flutterEngine)
 
-        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "orbit/assist")
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "orbit/assistant")
         assistChannel = channel
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -351,7 +350,11 @@ class OrbitAssistActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        assistChannel?.invokeMethod("onNewSession", null)
+        assistChannel?.invokeMethod("onHide", null)
+    }
+
+    override fun onBackPressed() {
+        assistChannel?.invokeMethod("onBack", null)
     }
 
     private fun closeAssist() {
