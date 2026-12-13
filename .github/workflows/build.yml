@@ -46,7 +46,7 @@ jobs:
           mkdir -p android/app/src/main/res/xml
           cp android_patch/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
           cp android_patch/res/xml/interaction_service.xml android/app/src/main/res/xml/interaction_service.xml
-          cp android_patch/kotlin/com/tuapp/asistente/*.kt android/app/src/main/kotlin/com/tuapp/asistente/
+          cp -r android_patch/kotlin/com/tuapp/asistente/* android/app/src/main/kotlin/com/tuapp/asistente/
 
       - run: flutter pub get
       - run: flutter pub run flutter_launcher_icons
