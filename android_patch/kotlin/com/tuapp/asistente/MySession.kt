@@ -5,17 +5,19 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
-import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.service.voice.VoiceInteractionSession
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import android.view.WindowManager
+import com.tuapp.asistente.actions.AppActions
+import com.tuapp.asistente.actions.CommsActions
+import com.tuapp.asistente.actions.MediaActions
+import com.tuapp.asistente.actions.SystemActions
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterActivityLaunchConfigs.BackgroundMode
 import io.flutter.embedding.engine.FlutterEngine
@@ -60,59 +62,32 @@ object AssistBridge {
 }
 
 object OrbitBridge {
-    private val mainHandler = Handler(Looper.getMainLooper())
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val pendingCallbacks = mutableListOf<() -> Unit>()
-    private var pendingSpeakResult: MethodChannel.Result? = null
-    private var pendingUtteranceId: String? = null
-    private var utteranceSeq = 0
-    private var torchState = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var activeTtsResult: MethodChannel.Result? = null
 
-    private val knownNames = mapOf(
-        "sfb" to "Mateo",
-        "sfg" to "Sofía",
-        "sfe" to "Valeria",
-        "sfd" to "Diego",
-        "esd" to "Camila",
-        "ese" to "Lucas",
-        "esf" to "Lucía",
-        "eea" to "Elena",
-        "eeb" to "Daniel",
-        "eec" to "Paula",
-        "eed" to "Carlos",
-        "eef" to "Andrés"
+    private val voiceNames = listOf(
+        "Mateo", "Sofía", "Diego", "Valeria",
+        "Lucas", "Camila", "Santiago", "Lucía",
+        "Daniel", "Elena", "Adrián", "Paula"
     )
 
-    private val fallbackNames = listOf(
-        "Mateo", "Sofía", "Lucas", "Valentina",
-        "Diego", "Camila", "Daniel", "Lucía",
-        "Andrés", "Elena", "Gabriel", "Paula",
-        "Tomás", "Renata", "Sebastián", "Valeria"
-    )
-
-    private fun resolveVoiceLabel(voiceName: String, country: String, index: Int): String {
-        val parts = voiceName.lowercase(Locale.ROOT).split("-")
-        val code = parts.firstOrNull { knownNames.containsKey(it) }
-        val person = knownNames[code] ?: fallbackNames[index % fallbackNames.size]
-        val region = if (country.isNotEmpty()) country.uppercase(Locale.ROOT) else "ES"
-        return "$person ($region)"
-    }
-
-    private fun hasGoogleTts(context: Context): Boolean {
-        return runCatching {
-            context.packageManager.getPackageInfo("com.google.android.tts", 0)
-            true
-        }.getOrDefault(false)
-    }
-
-    private fun completePendingSpeak(success: Boolean) {
-        mainHandler.post {
-            val res = pendingSpeakResult
-            pendingSpeakResult = null
-            pendingUtteranceId = null
-            res?.success(success)
+    private fun resolveVoiceLabel(v: Voice, index: Int): String {
+        val raw = v.name.lowercase(Locale.ROOT)
+        val country = v.locale.country.uppercase(Locale.ROOT).ifEmpty { "ES" }
+        val base = when {
+            raw.contains("es-mx") && raw.contains("x-sfb") -> "Sofía"
+            raw.contains("es-mx") && raw.contains("x-sfg") -> "Mateo"
+            raw.contains("es-us") && raw.contains("x-sfb") -> "Valeria"
+            raw.contains("es-us") && raw.contains("x-sfg") -> "Diego"
+            raw.contains("es-es") && raw.contains("x-eed") -> "Lucía"
+            raw.contains("es-es") && raw.contains("x-eee") -> "Álvaro"
+            raw.contains("es-es") && raw.contains("x-eef") -> "Elvira"
+            else -> voiceNames[index % voiceNames.size]
         }
+        return "$base ($country)"
     }
 
     private fun ensureTts(context: Context, onReady: () -> Unit) {
@@ -123,39 +98,32 @@ object OrbitBridge {
         }
         pendingCallbacks.add(onReady)
         if (current == null) {
-            val appCtx = context.applicationContext
-            val enginePkg = if (hasGoogleTts(appCtx)) "com.google.android.tts" else null
-            val listener = TextToSpeech.OnInitListener { status ->
+            val initListener = TextToSpeech.OnInitListener { status ->
                 ttsReady = (status == TextToSpeech.SUCCESS)
-                if (ttsReady) {
-                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                        override fun onStart(utteranceId: String?) {}
-                        override fun onDone(utteranceId: String?) {
-                            if (utteranceId == pendingUtteranceId) {
-                                completePendingSpeak(true)
-                            }
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) {
+                        mainHandler.post {
+                            activeTtsResult?.success(true)
+                            activeTtsResult = null
                         }
-                        @Deprecated("Deprecated in Java")
-                        override fun onError(utteranceId: String?) {
-                            if (utteranceId == pendingUtteranceId) {
-                                completePendingSpeak(false)
-                            }
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        mainHandler.post {
+                            activeTtsResult?.success(false)
+                            activeTtsResult = null
                         }
-                        override fun onError(utteranceId: String?, errorCode: Int) {
-                            if (utteranceId == pendingUtteranceId) {
-                                completePendingSpeak(false)
-                            }
-                        }
-                    })
-                }
+                    }
+                })
                 val callbacks = pendingCallbacks.toList()
                 pendingCallbacks.clear()
                 callbacks.forEach { it() }
             }
-            tts = if (enginePkg != null) {
-                TextToSpeech(appCtx, listener, enginePkg)
-            } else {
-                TextToSpeech(appCtx, listener)
+            tts = runCatching {
+                TextToSpeech(context.applicationContext, initListener, "com.google.android.tts")
+            }.getOrElse {
+                TextToSpeech(context.applicationContext, initListener)
             }
         }
     }
@@ -176,13 +144,11 @@ object OrbitBridge {
                             it.locale.language.equals("es", ignoreCase = true)
                         }
                         val source = if (spanish.isNotEmpty()) spanish else allVoices.toList()
-                        val sorted = source.sortedWith(
-                            compareBy({ it.isNetworkConnectionRequired }, { it.locale.country }, { it.name })
-                        )
-                        val list = sorted.mapIndexed { index, v ->
+                        val sorted = source.sortedBy { it.isNetworkConnectionRequired }
+                        val list = sorted.mapIndexed { idx, v ->
                             mapOf(
                                 "id" to v.name,
-                                "name" to resolveVoiceLabel(v.name, v.locale.country, index),
+                                "name" to resolveVoiceLabel(v, idx),
                                 "locale" to v.locale.toLanguageTag()
                             )
                         }
@@ -202,7 +168,8 @@ object OrbitBridge {
                             result.success(false)
                             return@ensureTts
                         }
-                        completePendingSpeak(false)
+                        activeTtsResult?.success(false)
+                        activeTtsResult = result
                         if (voiceId.isNotEmpty()) {
                             engine.voices?.firstOrNull { it.name == voiceId }?.let {
                                 engine.voice = it
@@ -210,18 +177,13 @@ object OrbitBridge {
                         } else {
                             engine.language = Locale("es", "ES")
                         }
-                        val uttId = "orbit_${++utteranceSeq}"
-                        pendingUtteranceId = uttId
-                        pendingSpeakResult = result
-                        val rc = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, uttId)
-                        if (rc != TextToSpeech.SUCCESS) {
-                            completePendingSpeak(false)
-                        }
+                        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "orbit_tts")
                     }
                 }
                 "stop" -> {
-                    completePendingSpeak(false)
                     runCatching { tts?.stop() }
+                    activeTtsResult?.success(false)
+                    activeTtsResult = null
                     result.success(true)
                 }
                 else -> result.notImplemented()
@@ -231,75 +193,68 @@ object OrbitBridge {
         MethodChannel(messenger, "orbit/actions").setMethodCallHandler { call, result ->
             when (call.method) {
                 "flashlight" -> {
-                    val enabled = call.argument<Boolean>("enabled") ?: !torchState
-                    result.success(setFlashlight(context, enabled))
+                    val enabled = call.argument<Boolean>("enabled")
+                    result.success(SystemActions.setFlashlight(context, enabled))
                 }
                 "openApp" -> {
-                    val name = call.argument<String>("name")?.trim().orEmpty()
-                    result.success(openAppByName(context, name))
+                    val app = call.argument<String>("app") ?: call.argument<String>("name") ?: ""
+                    result.success(AppActions.openApp(context, app))
                 }
                 "openSettings" -> {
-                    val target = call.argument<String>("target")?.trim().orEmpty()
-                    result.success(openSettingsScreen(context, target))
+                    val section = call.argument<String>("section") ?: call.argument<String>("target") ?: ""
+                    result.success(AppActions.openSettings(context, section))
+                }
+                "mediaControl" -> {
+                    val action = call.argument<String>("action") ?: "toggle"
+                    result.success(MediaActions.mediaControl(context, action))
+                }
+                "playMusic" -> {
+                    val query = call.argument<String>("query") ?: ""
+                    result.success(MediaActions.playMusic(context, query))
+                }
+                "openYouTube" -> {
+                    val query = call.argument<String>("query") ?: ""
+                    result.success(MediaActions.openYouTube(context, query))
+                }
+                "setVolume" -> {
+                    val direction = call.argument<String>("direction")
+                    val level = call.argument<Int>("level")
+                    result.success(SystemActions.setVolume(context, direction, level))
+                }
+                "setAlarm" -> {
+                    val hour = call.argument<Int>("hour") ?: 7
+                    val minute = call.argument<Int>("minute") ?: 0
+                    val label = call.argument<String>("label") ?: "Orbit"
+                    result.success(SystemActions.setAlarm(context, hour, minute, label))
+                }
+                "setTimer" -> {
+                    val seconds = call.argument<Int>("seconds") ?: 0
+                    val label = call.argument<String>("label") ?: "Orbit"
+                    result.success(SystemActions.setTimer(context, seconds, label))
+                }
+                "openCalendar" -> {
+                    result.success(SystemActions.openCalendar(context))
+                }
+                "dialPhone" -> {
+                    val number = call.argument<String>("number") ?: ""
+                    result.success(CommsActions.dialPhone(context, number))
+                }
+                "openWhatsApp" -> {
+                    val phone = call.argument<String>("phone") ?: ""
+                    val text = call.argument<String>("text") ?: ""
+                    result.success(CommsActions.openWhatsApp(context, phone, text))
+                }
+                "openMaps" -> {
+                    val query = call.argument<String>("query") ?: ""
+                    result.success(CommsActions.openMaps(context, query))
+                }
+                "openUrl" -> {
+                    val url = call.argument<String>("url") ?: ""
+                    result.success(CommsActions.openUrl(context, url))
                 }
                 else -> result.notImplemented()
             }
         }
-    }
-
-    private fun setFlashlight(context: Context, enabled: Boolean): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
-        return runCatching {
-            val cm = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-            for (id in cm.cameraIdList) {
-                val chars = cm.getCameraCharacteristics(id)
-                val hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-                if (hasFlash) {
-                    cm.setTorchMode(id, enabled)
-                    torchState = enabled
-                    return@runCatching true
-                }
-            }
-            false
-        }.getOrDefault(false)
-    }
-
-    private fun openAppByName(context: Context, query: String): Boolean {
-        if (query.isEmpty()) return false
-        return runCatching {
-            val pm = context.packageManager
-            val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            val apps = pm.queryIntentActivities(mainIntent, 0)
-            val q = query.lowercase(Locale.getDefault())
-            val match = apps.firstOrNull {
-                it.loadLabel(pm).toString().lowercase(Locale.getDefault()) == q
-            } ?: apps.firstOrNull {
-                it.loadLabel(pm).toString().lowercase(Locale.getDefault()).contains(q)
-            } ?: return@runCatching false
-
-            val launchIntent = pm.getLaunchIntentForPackage(match.activityInfo.packageName)
-                ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                ?: return@runCatching false
-            context.startActivity(launchIntent)
-            true
-        }.getOrDefault(false)
-    }
-
-    private fun openSettingsScreen(context: Context, target: String): Boolean {
-        val action = when (target.lowercase(Locale.getDefault())) {
-            "wifi", "wi-fi", "internet" -> Settings.ACTION_WIFI_SETTINGS
-            "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
-            "sound", "sonido", "volumen" -> Settings.ACTION_SOUND_SETTINGS
-            "display", "pantalla", "brillo" -> Settings.ACTION_DISPLAY_SETTINGS
-            "location", "ubicacion", "gps" -> Settings.ACTION_LOCATION_SOURCE_SETTINGS
-            "battery", "bateria" -> Settings.ACTION_BATTERY_SAVER_SETTINGS
-            "apps", "aplicaciones" -> Settings.ACTION_APPLICATION_SETTINGS
-            else -> Settings.ACTION_SETTINGS
-        }
-        return runCatching {
-            context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            true
-        }.getOrDefault(false)
     }
 }
 
@@ -441,6 +396,7 @@ class OrbitAssistActivity : FlutterActivity() {
         assistChannel?.invokeMethod("onHide", null)
     }
 
+    @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         assistChannel?.invokeMethod("onBack", null)
     }
