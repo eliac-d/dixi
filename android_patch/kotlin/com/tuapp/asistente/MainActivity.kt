@@ -7,5 +7,6 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         OrbitBridge.register(this, flutterEngine)
+        CallBridge.register(this, flutterEngine)
     }
 }
