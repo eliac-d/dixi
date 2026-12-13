@@ -35,7 +35,7 @@ class AiMarkdown extends StatelessWidget {
     final sheet = MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
       p: base,
       a: const TextStyle(
-        color: Color(0xFF9DB8FF),
+        color: Color(0xFF5EEAD4),
         fontSize: 16,
         height: 1.55,
         decoration: TextDecoration.underline,
@@ -55,6 +55,8 @@ class AiMarkdown extends StatelessWidget {
         color: _text,
         backgroundColor: _surface2,
       ),
+      codeblockPadding: EdgeInsets.zero,
+      codeblockDecoration: const BoxDecoration(color: Colors.transparent),
       listBullet: base,
       blockSpacing: 12,
       listIndent: 22,
@@ -85,7 +87,7 @@ class AiMarkdown extends StatelessWidget {
       fitContent: false,
       extensionSet: md.ExtensionSet.gitHubFlavored,
       styleSheet: sheet,
-      builders: {'pre': CodeBlockBuilder()},
+      builders: {'code': CodeBlockBuilder()},
       onTapLink: (t, href, title) => _open(href),
       imageBuilder: (uri, title, alt) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
@@ -108,16 +110,12 @@ class AiMarkdown extends StatelessWidget {
 class CodeBlockBuilder extends MarkdownElementBuilder {
   @override
   Widget? visitElementAfter(md.Element element, TextStyle? preferredStyle) {
-    var lang = '';
-    final kids = element.children;
-    if (kids != null && kids.isNotEmpty) {
-      final first = kids.first;
-      if (first is md.Element) {
-        final cls = first.attributes['class'];
-        if (cls != null && cls.startsWith('language-')) lang = cls.substring(9);
-      }
-    }
-    final code = element.textContent.replaceAll(RegExp(r'\n+$'), '');
+    final text = element.textContent;
+    final cls = element.attributes['class'] ?? '';
+    final isBlock = cls.startsWith('language-') || text.contains('\n');
+    if (!isBlock) return null;
+    final lang = cls.startsWith('language-') ? cls.substring(9) : '';
+    final code = text.replaceAll(RegExp(r'\n+$'), '');
     return CodeBlockView(code: code, lang: lang);
   }
 }
