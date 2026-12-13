@@ -2,13 +2,9 @@ import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'action_service.dart';
-import 'api_service.dart';
 import 'chat_store.dart';
 import 'intent_router.dart';
 import 'voice_service.dart';
-
-typedef CallMsg = Map<String, String>;
 
 class CallService extends ChangeNotifier {
   static final CallService instance = CallService._();
@@ -31,8 +27,8 @@ class CallService extends ChangeNotifier {
 
   Timer? _timer;
   String _conversationId = '';
-  final List<CallMsg> _history = [];
-  final List<CallMsg> _storedMessages = [];
+  final List<ChatMsg> _history = [];
+  final List<ChatMsg> _storedMessages = [];
 
   Future<void> _handleNativeCall(MethodCall call) async {
     if (call.method == 'onHangUp') {
@@ -76,7 +72,6 @@ class CallService extends ChangeNotifier {
     } catch (_) {}
 
     await _playSfx('call_start.wav');
-    await IntentRouter.ensureLoaded();
 
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -137,22 +132,11 @@ class CallService extends ChangeNotifier {
 
     String answer = '';
     try {
-      final localMatch = await IntentRouter.match(text);
-      if (localMatch != null) {
-        _setStatus(localMatch.statusLabel);
-        final ok = await ActionService.execute(
-          localMatch.command,
-          localMatch.value,
-        );
-        answer = ok ? localMatch.successReply : localMatch.errorReply;
-      } else {
-        final raw = await ApiService.sendChat(_history);
-        final parsed = ActionService.parseTag(raw);
-        answer = parsed.cleanText;
-        if (parsed.command.isNotEmpty) {
-          await ActionService.execute(parsed.command, parsed.value);
-        }
-      }
+      answer = await IntentRouter.process(
+        userText: text,
+        history: _history,
+        onStatus: _setStatus,
+      );
     } catch (e) {
       final msg = e.toString().replaceFirst('Exception: ', '');
       answer = msg.isNotEmpty ? msg : 'No pude responder en este momento.';
@@ -205,7 +189,7 @@ class CallService extends ChangeNotifier {
         id: _conversationId,
         title: title,
         updated: DateTime.now().millisecondsSinceEpoch,
-        messages: List<CallMsg>.from(_storedMessages),
+        messages: List<ChatMsg>.from(_storedMessages),
       ),
     );
   }
