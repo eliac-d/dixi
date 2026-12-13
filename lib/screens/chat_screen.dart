@@ -12,6 +12,7 @@ import '../services/voice_service.dart';
 import '../widgets/orb_controller.dart';
 import '../widgets/markdown_view.dart';
 import '../widgets/orb_widget.dart';
+import 'call_screen.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
@@ -199,6 +200,17 @@ class _ChatScreenState extends State<ChatScreen> {
     _orb.setSpeaking(false);
     _orb.activity();
     _toOverlay({'t': 'stop'});
+  }
+
+  Future<void> _openCall() async {
+    _resetVoice();
+    if (mounted) setState(() => _listening = false);
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const CallScreen()),
+    );
+    if (mounted) {
+      _loadProfile(remote: true);
+    }
   }
 
   void _newChat() {
@@ -1079,24 +1091,47 @@ class _ChatScreenState extends State<ChatScreen> {
             icon: const Icon(Icons.add, color: Colors.white, size: 28),
             onPressed: _newChat,
           ),
-          InkWell(
-            onTap: _toggleAutoRead,
-            borderRadius: BorderRadius.circular(20),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: _autoRead ? const Color(0xFF1C1C21) : const Color(0xFF141417),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              InkWell(
+                onTap: _toggleAutoRead,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: _autoRead ? Colors.white54 : const Color(0xFF26262C),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: _autoRead ? const Color(0xFF1C1C21) : const Color(0xFF141417),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: _autoRead ? Colors.white54 : const Color(0xFF26262C),
+                    ),
+                  ),
+                  child: Icon(
+                    _autoRead ? Icons.mic : Icons.mic_off,
+                    color: _autoRead ? Colors.white : const Color(0xFF8A8A96),
+                    size: 20,
+                  ),
                 ),
               ),
-              child: Icon(
-                _autoRead ? Icons.mic : Icons.mic_off,
-                color: _autoRead ? Colors.white : const Color(0xFF8A8A96),
-                size: 20,
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: _openCall,
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF141417),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xFF26262C)),
+                  ),
+                  child: const Icon(
+                    Icons.call_rounded,
+                    color: Color(0xFF5EEAD4),
+                    size: 20,
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
           IconButton(
             icon: const Icon(Icons.menu, color: Colors.white, size: 28),
