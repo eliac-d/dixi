@@ -3,13 +3,16 @@ import 'package:flutter/services.dart';
 import 'action_service.dart';
 import 'api_service.dart';
 
-class IntentRouter {
-  static Map<String, dynamic>? _config;
+typedef JsonMap = Map<String, dynamic>;
+typedef ChatMsg = Map<String, String>;
 
-  static Future> _loadConfig() async {
+class IntentRouter {
+  static JsonMap? _config;
+
+  static Future<JsonMap> _loadConfig() async {
     if (_config != null) return _config!;
     final raw = await rootBundle.loadString('assets/intents.json');
-    _config = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+    _config = JsonMap.from(jsonDecode(raw) as Map);
     return _config!;
   }
 
@@ -23,7 +26,7 @@ class IntentRouter {
     return out.replaceAll(RegExp(r'[¿?¡!.,]'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
   }
 
-  static String _resolveAlias(String rawTarget, Map<String, dynamic> aliases) {
+  static String _resolveAlias(String rawTarget, JsonMap aliases) {
     final norm = _normalize(rawTarget);
     if (aliases.containsKey(norm)) {
       return aliases[norm].toString();
@@ -112,13 +115,13 @@ class IntentRouter {
 
   static Future<String> process({
     required String userText,
-    required List> history,
+    required List<ChatMsg> history,
     required void Function(String status) onStatus,
   }) async {
     final config = await _loadConfig();
     final intents = (config['intents'] as List?) ?? [];
-    final aliases = Map<String, dynamic>.from((config['appAliases'] as Map?) ?? {});
-    final actionLabels = Map<String, dynamic>.from((config['actionLabels'] as Map?) ?? {});
+    final aliases = JsonMap.from((config['appAliases'] as Map?) ?? {});
+    final actionLabels = JsonMap.from((config['actionLabels'] as Map?) ?? {});
     final norm = _normalize(userText);
 
     for (final item in intents) {
@@ -127,7 +130,7 @@ class IntentRouter {
       final action = (item['action'] ?? '').toString();
       final extractTarget = item['extractTarget'] == true;
       final parser = item['parser']?.toString();
-      final params = Map<String, dynamic>.from((item['params'] as Map?) ?? {});
+      final params = JsonMap.from((item['params'] as Map?) ?? {});
 
       String? matchedKw;
       for (final kw in keywords) {
@@ -195,7 +198,7 @@ class IntentRouter {
     final tag = ActionService.extractTag(rawReply);
     if (tag == null) return rawReply;
 
-    final labelMap = Map<String, dynamic>.from(
+    final labelMap = JsonMap.from(
       (actionLabels[tag.command] as Map?) ?? {},
     );
     final targetDisplay = tag.command == 'openApp'
