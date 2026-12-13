@@ -218,6 +218,13 @@ class VoiceService {
         .replaceAll(RegExp(r'```[\s\S]*?```'), '')
         .replaceAll(RegExp(r'`[^`]*`'), '')
         .replaceAll(RegExp(r'\[([^\]]+)\]\([^\)]+\)'), r'$1')
+        .replaceAll(
+          RegExp(
+            r'[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{2B50}-\u{2B55}\u{FE0E}\u{FE0F}\u{200D}]',
+            unicode: true,
+          ),
+          '',
+        )
         .replaceAll(RegExp(r'[*_~#>]'), '')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
