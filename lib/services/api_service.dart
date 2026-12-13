@@ -2,12 +2,39 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'auth_service.dart';
+
+typedef ApiMap = Map<String, dynamic>;
+
+class QuotaExceededException implements Exception {
+  final String plan;
+  final int resetInSeconds;
+  final String resetAt;
+  final int dailyLimit;
+
+  const QuotaExceededException({
+    required this.plan,
+    required this.resetInSeconds,
+    required this.resetAt,
+    required this.dailyLimit,
+  });
+
+  String formatRemaining() {
+    if (resetInSeconds <= 0) return 'en unos minutos';
+    final hours = resetInSeconds ~/ 3600;
+    final minutes = (resetInSeconds % 3600) ~/ 60;
+    if (hours > 0 && minutes > 0) return 'en ${hours} h ${minutes} min';
+    if (hours > 0) return 'en ${hours} h';
+    return 'en ${minutes < 1 ? 1 : minutes} min';
+  }
+}
 
 class ApiConfig {
   static const String baseUrl = 'https://orbit.dictolat.workers.dev';
   static const String chatPath = '/v1/chat';
   static const String ttsPath = '/v1/tts';
+  static const String mePath = '/v1/me';
   static const Duration timeout = Duration(seconds: 60);
 }
 
@@ -85,6 +112,24 @@ class ApiService {
     return '';
   }
 
+  static Future<ApiMap?> getProfile() async {
+    try {
+      final activeToken = await _getToken();
+      final res = await _client.get(
+        Uri.parse('${ApiConfig.baseUrl}${ApiConfig.mePath}'),
+        headers: {'Authorization': 'Bearer $activeToken'},
+      ).timeout(ApiConfig.timeout);
+      if (res.statusCode == 200) {
+        final raw = utf8.decode(res.bodyBytes);
+        final data = ApiMap.from(jsonDecode(raw) as Map);
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('orbit_user_data', raw);
+        return data;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   static Future<String> sendChat(List messages) async {
     final activeToken = await _getToken();
     final headers = {
@@ -100,6 +145,28 @@ class ApiService {
           body: jsonEncode({'message': lastMessage, 'messages': messages}),
         )
         .timeout(ApiConfig.timeout);
+
+    if (res.statusCode == 429) {
+      final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+      final map = decoded is Map ? decoded : {};
+      throw QuotaExceededException(
+        plan: (map['plan'] ?? 'free').toString(),
+        resetInSeconds: (map['reset_in_seconds'] as num?)?.toInt() ?? 0,
+        resetAt: (map['reset_at'] ?? '').toString(),
+        dailyLimit: (map['daily_limit'] as num?)?.toInt() ?? 100,
+      );
+    }
+
+    if (res.statusCode == 503) {
+      final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+      final msg = decoded is Map ? decoded['error']?.toString() : null;
+      throw Exception(
+        (msg != null && msg.isNotEmpty)
+            ? msg
+            : 'Servicio con alta demanda. Intenta de nuevo en unos segundos.',
+      );
+    }
+
     if (res.statusCode != 200) {
       throw Exception('Error ${res.statusCode}');
     }
