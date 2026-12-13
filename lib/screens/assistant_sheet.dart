@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../services/api_service.dart';
 import '../services/chat_store.dart';
 import '../services/intent_router.dart';
 import '../services/voice_service.dart';
@@ -31,6 +32,7 @@ class _AssistantSheetState extends State<AssistantSheet>
   final List<SheetMessage> _sessionMessages = [];
   String? _chatId;
   String? _reply;
+  QuotaExceededException? _quotaError;
   String _screenContext = '';
   bool _useScreenContext = true;
   bool _busy = false;
@@ -59,6 +61,7 @@ class _AssistantSheetState extends State<AssistantSheet>
           setState(() {
             _listening = false;
             _screenContext = '';
+            _quotaError = null;
             _chatId = null;
             _sessionMessages.clear();
           });
@@ -142,6 +145,7 @@ class _AssistantSheetState extends State<AssistantSheet>
       _busy = true;
       _statusText = 'Ejecutando...';
       _reply = null;
+      _quotaError = null;
       _sessionMessages.add({'role': 'user', 'text': text});
     });
     _persist();
@@ -154,11 +158,18 @@ class _AssistantSheetState extends State<AssistantSheet>
         : text;
 
     try {
+      final apiHistory = _sessionMessages
+          .take(_sessionMessages.length - 1)
+          .map((m) => {
+                'role': m['role'] == 'ai' ? 'assistant' : 'user',
+                'content': m['text'] ?? '',
+              })
+          .toList();
+      apiHistory.add({'role': 'user', 'content': payload});
+
       final res = await IntentRouter.process(
         userText: text,
-        history: [
-          {'role': 'user', 'content': payload},
-        ],
+        history: apiHistory,
         onStatus: (status) {
           if (mounted) setState(() => _statusText = status);
         },
@@ -182,6 +193,10 @@ class _AssistantSheetState extends State<AssistantSheet>
           _orb.setSpeaking(false);
         },
       );
+    } on QuotaExceededException catch (q) {
+      if (!mounted) return;
+      setState(() => _quotaError = q);
+      _orb.play('sad', ms: 1500);
     } catch (e) {
       if (!mounted) return;
       final msg = e.toString().replaceFirst('Exception: ', '');
@@ -392,7 +407,42 @@ class _AssistantSheetState extends State<AssistantSheet>
                               ],
                             ),
                           ],
-                          if (!_busy && _reply != null) ...[
+                          if (!_busy && _quotaError != null) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF1A1A22),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: const Color(0xFF26262C)),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _quotaError!.plan.toLowerCase() == 'free'
+                                        ? 'Has alcanzado tu límite gratuito'
+                                        : 'Límite de solicitudes alcanzado',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Se renueva ${_quotaError!.formatRemaining()}.',
+                                    style: const TextStyle(
+                                      color: Color(0xFFD4D4D8),
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          if (!_busy && _quotaError == null && _reply != null) ...[
                             const SizedBox(height: 10),
                             ConstrainedBox(
                               constraints: const BoxConstraints(maxHeight: 220),
