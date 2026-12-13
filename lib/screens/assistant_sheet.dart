@@ -7,6 +7,8 @@ import '../widgets/markdown_view.dart';
 import '../widgets/orb_controller.dart';
 import '../widgets/orb_widget.dart';
 
+typedef SheetMessage = Map<String, String>;
+
 class AssistantSheet extends StatefulWidget {
   const AssistantSheet({super.key});
 
@@ -26,7 +28,7 @@ class _AssistantSheetState extends State<AssistantSheet>
     duration: const Duration(seconds: 2),
   );
 
-  final List> _sessionMessages = [];
+  final List<SheetMessage> _sessionMessages = [];
   String? _chatId;
   String? _reply;
   String _screenContext = '';
@@ -90,7 +92,7 @@ class _AssistantSheetState extends State<AssistantSheet>
         id: _chatId!,
         title: title,
         updated: DateTime.now().millisecondsSinceEpoch,
-        messages: List>.from(_sessionMessages),
+        messages: List<SheetMessage>.from(_sessionMessages),
       ),
     );
   }
