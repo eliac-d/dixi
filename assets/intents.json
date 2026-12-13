@@ -1,0 +1,380 @@
+{
+  "appAliases": {
+    "wsp": "WhatsApp",
+    "whats": "WhatsApp",
+    "wasap": "WhatsApp",
+    "whatsapp": "WhatsApp",
+    "spoti": "Spotify",
+    "spotify": "Spotify",
+    "yt": "YouTube",
+    "youtube": "YouTube",
+    "ig": "Instagram",
+    "insta": "Instagram",
+    "instagram": "Instagram",
+    "fb": "Facebook",
+    "face": "Facebook",
+    "facebook": "Facebook",
+    "tiktok": "TikTok",
+    "tik tok": "TikTok",
+    "maps": "Google Maps",
+    "google maps": "Google Maps",
+    "chrome": "Chrome",
+    "navegador": "Chrome",
+    "camara": "Cámara",
+    "galeria": "Galería",
+    "fotos": "Fotos",
+    "reloj": "Reloj",
+    "alarma": "Reloj",
+    "calculadora": "Calculadora",
+    "calendario": "Calendario",
+    "ajustes": "Ajustes",
+    "configuracion": "Ajustes",
+    "telefono": "Teléfono",
+    "mensajes": "Mensajes",
+    "gmail": "Gmail",
+    "correo": "Gmail",
+    "telegram": "Telegram",
+    "netflix": "Netflix",
+    "uber": "Uber"
+  },
+  "actionLabels": {
+    "openApp": {
+      "status": "Abriendo {target}...",
+      "success": "Listo, he abierto {target} correctamente.",
+      "error": "No encontré {target} instalado en tu dispositivo."
+    },
+    "flashlight": {
+      "status": "Ajustando linterna...",
+      "success": "Listo, linterna actualizada.",
+      "error": "No pude controlar la linterna de tu dispositivo."
+    },
+    "mediaControl": {
+      "status": "Controlando reproducción...",
+      "success": "Listo.",
+      "error": "No hay reproducción activa para controlar."
+    },
+    "playMusic": {
+      "status": "Buscando música...",
+      "success": "Listo, reproduciendo {target}.",
+      "error": "No pude iniciar la reproducción de {target}."
+    },
+    "openYouTube": {
+      "status": "Buscando en YouTube...",
+      "success": "Listo, abriendo {target} en YouTube.",
+      "error": "No pude abrir YouTube."
+    },
+    "setTimer": {
+      "status": "Programando temporizador...",
+      "success": "Listo, he programado un temporizador de {target}.",
+      "error": "No pude crear el temporizador."
+    },
+    "setAlarm": {
+      "status": "Programando alarma...",
+      "success": "Listo, alarma configurada para las {target}.",
+      "error": "No pude configurar la alarma."
+    },
+    "setVolume": {
+      "status": "Ajustando volumen...",
+      "success": "Listo, volumen ajustado.",
+      "error": "No pude cambiar el volumen."
+    },
+    "openCalendar": {
+      "status": "Abriendo calendario...",
+      "success": "Listo, he abierto tu calendario.",
+      "error": "No pude abrir el calendario."
+    },
+    "openSettings": {
+      "status": "Abriendo ajustes...",
+      "success": "Listo, he abierto los ajustes.",
+      "error": "No pude abrir los ajustes."
+    },
+    "openMaps": {
+      "status": "Buscando en Maps...",
+      "success": "Listo, abriendo {target} en Maps.",
+      "error": "No pude abrir Google Maps."
+    },
+    "openWhatsApp": {
+      "status": "Abriendo WhatsApp...",
+      "success": "Listo, abriendo WhatsApp.",
+      "error": "No pude abrir WhatsApp."
+    },
+    "dialPhone": {
+      "status": "Abriendo marcador...",
+      "success": "Listo, preparando llamada a {target}.",
+      "error": "No pude abrir el marcador telefónico."
+    },
+    "openUrl": {
+      "status": "Abriendo enlace...",
+      "success": "Listo, he abierto el enlace.",
+      "error": "No pude abrir el enlace."
+    }
+  },
+  "intents": [
+    {
+      "id": "flashlight_on",
+      "action": "flashlight",
+      "keywords": [
+        "enciende la linterna",
+        "prende la linterna",
+        "activa la linterna",
+        "abrir linterna",
+        "pon la linterna",
+        "enciende el flash"
+      ],
+      "params": { "enabled": true },
+      "status": "Encendiendo linterna...",
+      "success": "Listo, he encendido tu linterna.",
+      "error": "No pude encender la linterna."
+    },
+    {
+      "id": "flashlight_off",
+      "action": "flashlight",
+      "keywords": [
+        "apaga la linterna",
+        "desactiva la linterna",
+        "quita la linterna",
+        "apaga el flash"
+      ],
+      "params": { "enabled": false },
+      "status": "Apagando linterna...",
+      "success": "Listo, he apagado tu linterna.",
+      "error": "No pude apagar la linterna."
+    },
+    {
+      "id": "media_next",
+      "action": "mediaControl",
+      "keywords": [
+        "siguiente cancion",
+        "cambia la musica",
+        "cambia de cancion",
+        "pasa la cancion",
+        "siguiente pista",
+        "otra cancion"
+      ],
+      "params": { "action": "next" },
+      "status": "Cambiando de canción...",
+      "success": "Listo, pasé a la siguiente canción.",
+      "error": "No pude cambiar la canción."
+    },
+    {
+      "id": "media_prev",
+      "action": "mediaControl",
+      "keywords": [
+        "cancion anterior",
+        "regresa la cancion",
+        "pista anterior",
+        "volver a la cancion anterior"
+      ],
+      "params": { "action": "previous" },
+      "status": "Volviendo a la canción anterior...",
+      "success": "Listo, volví a la canción anterior.",
+      "error": "No pude retroceder la canción."
+    },
+    {
+      "id": "media_pause",
+      "action": "mediaControl",
+      "keywords": [
+        "pausa la musica",
+        "pausar musica",
+        "deten la musica",
+        "para la musica",
+        "silencia la musica"
+      ],
+      "params": { "action": "pause" },
+      "status": "Pausando reproducción...",
+      "success": "Listo, he pausado la música.",
+      "error": "No pude pausar la música."
+    },
+    {
+      "id": "media_play",
+      "action": "mediaControl",
+      "keywords": [
+        "reanuda la musica",
+        "continua la musica",
+        "pon play",
+        "seguir reproduciendo"
+      ],
+      "params": { "action": "play" },
+      "status": "Reanudando reproducción...",
+      "success": "Listo, música reanudada.",
+      "error": "No pude reanudar la música."
+    },
+    {
+      "id": "volume_up",
+      "action": "setVolume",
+      "keywords": [
+        "sube el volumen",
+        "subir volumen",
+        "mas volumen",
+        "subele al volumen"
+      ],
+      "params": { "direction": "up" },
+      "status": "Subiendo volumen...",
+      "success": "Listo, he subido el volumen.",
+      "error": "No pude subir el volumen."
+    },
+    {
+      "id": "volume_down",
+      "action": "setVolume",
+      "keywords": [
+        "baja el volumen",
+        "bajar volumen",
+        "menos volumen",
+        "bajale al volumen"
+      ],
+      "params": { "direction": "down" },
+      "status": "Bajando volumen...",
+      "success": "Listo, he bajado el volumen.",
+      "error": "No pude bajar el volumen."
+    },
+    {
+      "id": "volume_mute",
+      "action": "setVolume",
+      "keywords": [
+        "silencia el telefono",
+        "pon silencio",
+        "mutea el volumen",
+        "quita el sonido"
+      ],
+      "params": { "direction": "mute" },
+      "status": "Silenciando dispositivo...",
+      "success": "Listo, he silenciado el volumen multimedia.",
+      "error": "No pude silenciar el volumen."
+    },
+    {
+      "id": "local_datetime",
+      "action": "localDateTime",
+      "keywords": [
+        "que hora es",
+        "dime la hora",
+        "que fecha es",
+        "en que fecha estamos",
+        "que dia es hoy",
+        "en que ano estamos"
+      ],
+      "status": "Consultando reloj local...",
+      "success": "{target}",
+      "error": "No pude leer la fecha local."
+    },
+    {
+      "id": "open_calendar",
+      "action": "openCalendar",
+      "keywords": [
+        "abre el calendario",
+        "ver calendario",
+        "muestrame el calendario",
+        "mi agenda"
+      ],
+      "status": "Abriendo calendario...",
+      "success": "Listo, he abierto tu calendario.",
+      "error": "No pude abrir el calendario."
+    },
+    {
+      "id": "open_settings",
+      "action": "openSettings",
+      "keywords": [
+        "abre ajustes",
+        "abre configuracion",
+        "ir a configuracion",
+        "abrir ajustes"
+      ],
+      "status": "Abriendo ajustes...",
+      "success": "Listo, he abierto los ajustes.",
+      "error": "No pude abrir los ajustes."
+    },
+    {
+      "id": "youtube_search",
+      "action": "openYouTube",
+      "keywords": [
+        "busca en youtube",
+        "buscar en youtube",
+        "pon en youtube",
+        "abre en youtube",
+        "ver en youtube"
+      ],
+      "extractTarget": true,
+      "status": "Buscando en YouTube...",
+      "success": "Listo, abriendo {target} en YouTube.",
+      "error": "No pude abrir YouTube."
+    },
+    {
+      "id": "play_music",
+      "action": "playMusic",
+      "keywords": [
+        "reproduce la cancion",
+        "reproduce musica de",
+        "pon la cancion",
+        "reproduce",
+        "pon musica de",
+        "escuchar"
+      ],
+      "extractTarget": true,
+      "status": "Buscando {target}...",
+      "success": "Listo, reproduciendo {target}.",
+      "error": "No pude reproducir {target}."
+    },
+    {
+      "id": "maps_search",
+      "action": "openMaps",
+      "keywords": [
+        "como llegar a",
+        "busca en maps",
+        "ubicacion de",
+        "llevame a",
+        "donde queda"
+      ],
+      "extractTarget": true,
+      "status": "Buscando {target} en Maps...",
+      "success": "Listo, abriendo {target} en Google Maps.",
+      "error": "No pude abrir Google Maps."
+    },
+    {
+      "id": "set_timer",
+      "action": "setTimer",
+      "keywords": [
+        "temporizador de",
+        "temporizador en",
+        "pon un temporizador",
+        "cuenta regresiva de",
+        "cronometro de"
+      ],
+      "parser": "timer",
+      "status": "Programando temporizador...",
+      "success": "Listo, he programado un temporizador de {target}.",
+      "error": "No pude programar el temporizador."
+    },
+    {
+      "id": "set_alarm",
+      "action": "setAlarm",
+      "keywords": [
+        "pon una alarma",
+        "alarma a las",
+        "despiertame a las",
+        "crea una alarma"
+      ],
+      "parser": "alarm",
+      "status": "Programando alarma...",
+      "success": "Listo, alarma configurada para las {target}.",
+      "error": "No pude configurar la alarma."
+    },
+    {
+      "id": "open_app",
+      "action": "openApp",
+      "keywords": [
+        "abreme la aplicacion de",
+        "abre la aplicacion de",
+        "abreme la app de",
+        "abre la app de",
+        "abreme",
+        "abre",
+        "abrir",
+        "inicia",
+        "ejecuta"
+      ],
+      "extractTarget": true,
+      "status": "Abriendo {target}...",
+      "success": "Listo, he abierto {target} correctamente.",
+      "error": "No encontré {target} instalado en tu dispositivo."
+    }
+  ]
+}
