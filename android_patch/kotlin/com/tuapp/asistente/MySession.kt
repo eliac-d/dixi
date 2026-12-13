@@ -13,6 +13,7 @@ import android.service.voice.VoiceInteractionSession
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import android.util.Log
 import android.view.WindowManager
 import com.tuapp.asistente.actions.AppActions
 import com.tuapp.asistente.actions.CommsActions
@@ -68,24 +69,31 @@ object OrbitBridge {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var activeTtsResult: MethodChannel.Result? = null
 
-    private val voiceNames = listOf(
-        "Mateo", "Sofía", "Diego", "Valeria",
-        "Lucas", "Camila", "Santiago", "Lucía",
-        "Daniel", "Elena", "Adrián", "Paula"
-    )
+    private val maleNames = listOf("Mateo", "Diego", "Álvaro", "Santiago", "Lucas", "Daniel")
+    private val femaleNames = listOf("Sofía", "Valeria", "Lucía", "Camila", "Elvira", "Paula")
 
     private fun resolveVoiceLabel(v: Voice, index: Int): String {
         val raw = v.name.lowercase(Locale.ROOT)
+        val features = v.features?.joinToString(" ")?.lowercase(Locale.ROOT).orEmpty()
         val country = v.locale.country.uppercase(Locale.ROOT).ifEmpty { "ES" }
         val base = when {
-            raw.contains("es-mx") && raw.contains("x-sfb") -> "Sofía"
-            raw.contains("es-mx") && raw.contains("x-sfg") -> "Mateo"
-            raw.contains("es-us") && raw.contains("x-sfb") -> "Valeria"
-            raw.contains("es-us") && raw.contains("x-sfg") -> "Diego"
-            raw.contains("es-es") && raw.contains("x-eed") -> "Lucía"
-            raw.contains("es-es") && raw.contains("x-eee") -> "Álvaro"
-            raw.contains("es-es") && raw.contains("x-eef") -> "Elvira"
-            else -> voiceNames[index % voiceNames.size]
+            raw.contains("x-eed") -> "Álvaro"
+            raw.contains("x-eef") -> "Diego"
+            raw.contains("x-eea") -> "Lucía"
+            raw.contains("x-eec") -> "Elvira"
+            raw.contains("x-eee") -> "Paula"
+            raw.contains("x-esd") -> "Mateo"
+            raw.contains("x-esf") -> "Santiago"
+            raw.contains("x-sfd") || raw.contains("x-sfg") -> "Lucas"
+            raw.contains("x-esc") -> "Camila"
+            raw.contains("x-sfb") -> "Valeria"
+            raw.contains("es-us-language") -> "Sofía"
+            raw.contains("es-es-language") -> "Elena"
+            features.contains("female") || (raw.contains("female") && !raw.contains("male_")) ->
+                femaleNames[index % femaleNames.size]
+            features.contains("male") || raw.contains("male") ->
+                maleNames[index % maleNames.size]
+            else -> "Voz ${index + 1}"
         }
         return "$base ($country)"
     }
@@ -136,19 +144,26 @@ object OrbitBridge {
                 "getVoices" -> {
                     ensureTts(context) {
                         if (!ttsReady) {
+                            Log.e("OrbitTTS", "TTS no inicializado")
                             result.success(emptyList<Any>())
                             return@ensureTts
                         }
-                        val allVoices = tts?.voices.orEmpty()
+                        val allVoices = tts?.voices.orEmpty().toList()
+                        Log.d("OrbitTTS", "TOTAL_VOCES=${allVoices.size} | ENGINE=${tts?.defaultEngine}")
+                        allVoices.forEachIndexed { idx, v ->
+                            Log.d("OrbitTTS", "ALL[$idx] id=${v.name} | locale=${v.locale.toLanguageTag()} | net=${v.isNetworkConnectionRequired} | features=${v.features}")
+                        }
                         val spanish = allVoices.filter {
                             it.locale.language.equals("es", ignoreCase = true)
                         }
-                        val source = if (spanish.isNotEmpty()) spanish else allVoices.toList()
+                        val source = if (spanish.isNotEmpty()) spanish else allVoices
                         val sorted = source.sortedBy { it.isNetworkConnectionRequired }
                         val list = sorted.mapIndexed { idx, v ->
+                            val label = resolveVoiceLabel(v, idx)
+                            Log.d("OrbitTTS", "ES[$idx] label=$label | id=${v.name} | locale=${v.locale.toLanguageTag()} | net=${v.isNetworkConnectionRequired}")
                             mapOf(
                                 "id" to v.name,
-                                "name" to resolveVoiceLabel(v, idx),
+                                "name" to label,
                                 "locale" to v.locale.toLanguageTag()
                             )
                         }
