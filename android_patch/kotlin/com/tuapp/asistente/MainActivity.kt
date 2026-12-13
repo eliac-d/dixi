@@ -9,4 +9,14 @@ class MainActivity : FlutterActivity() {
         OrbitBridge.register(this, flutterEngine)
         CallBridge.register(this, flutterEngine)
     }
+
+    override fun onResume() {
+        super.onResume()
+        CallBridge.onAppResume(this)
+    }
+
+    override fun onPause() {
+        CallBridge.onAppPause(this)
+        super.onPause()
+    }
 }
