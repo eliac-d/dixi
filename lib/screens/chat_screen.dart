@@ -2,7 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
+import '../main.dart';
 import '../services/api_service.dart';
+import '../services/auth_service.dart';
 import '../services/chat_store.dart';
 import '../services/intent_router.dart';
 import '../services/permission_service.dart';
@@ -28,6 +30,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final GlobalKey _composerKey = GlobalKey();
   final List _messages = [];
   List<ChatConversation> _history = [];
+  Map? _profile;
   String? _chatId;
   bool _isChatMode = false;
   bool _busy = false;
@@ -43,11 +46,25 @@ class _ChatScreenState extends State<ChatScreen> {
   void initState() {
     super.initState();
     _syncSavedVoice();
+    _loadProfile();
   }
 
   Future<void> _syncSavedVoice() async {
     await VoiceService.loadSavedVoice();
     if (mounted) setState(() {});
+  }
+
+  Future<void> _loadProfile({bool remote = false}) async {
+    final local = await AuthService.getSavedUser();
+    if (mounted && local != null) {
+      setState(() => _profile = local);
+    }
+    if (remote) {
+      final fresh = await ApiService.getProfile();
+      if (mounted && fresh != null) {
+        setState(() => _profile = fresh);
+      }
+    }
   }
 
   @override
@@ -103,14 +120,18 @@ class _ChatScreenState extends State<ChatScreen> {
       _history = list;
       _overlayOn = active;
     });
+    _loadProfile(remote: true);
   }
 
   Future<void> _persist() async {
-    if (_messages.isEmpty) return;
+    final savable = _messages
+        .where((m) => m['role'] == 'user' || m['role'] == 'ai')
+        .toList();
+    if (savable.isEmpty) return;
     _chatId ??= DateTime.now().millisecondsSinceEpoch.toString();
-    final first = _messages.firstWhere(
+    final first = savable.firstWhere(
       (m) => m['role'] == 'user',
-      orElse: () => _messages.first,
+      orElse: () => savable.first,
     )['text'].toString();
     final title = first.length > 40 ? '${first.substring(0, 40)}…' : first;
     await ChatStore.save(
@@ -118,7 +139,7 @@ class _ChatScreenState extends State<ChatScreen> {
         id: _chatId!,
         title: title,
         updated: DateTime.now().millisecondsSinceEpoch,
-        messages: _messages
+        messages: savable
             .map((m) => {
                   'role': (m['role'] ?? '').toString(),
                   'text': (m['text'] ?? '').toString(),
@@ -296,7 +317,9 @@ class _ChatScreenState extends State<ChatScreen> {
     _toOverlay({'t': 'play', 'e': 'think'});
     try {
       final history = _messages
-          .where((m) => m['text'] != _errorText)
+          .where((m) =>
+              (m['role'] == 'user' || m['role'] == 'ai') &&
+              m['text'] != _errorText)
           .map((m) => {
                 'role': m['role'] == 'ai' ? 'assistant' : 'user',
                 'content': m['text'].toString(),
@@ -323,9 +346,27 @@ class _ChatScreenState extends State<ChatScreen> {
       } else {
         _orb.play('neutral', ms: 100);
       }
-    } catch (_) {
+    } on QuotaExceededException catch (q) {
       if (!mounted || _chatId != sentId) return;
-      setState(() => _messages.add({'role': 'ai', 'text': _errorText}));
+      setState(() {
+        _messages.add({
+          'role': 'quota',
+          'plan': q.plan,
+          'reset': q.formatRemaining(),
+        });
+      });
+      _scrollDown();
+      _orb.play('sad', ms: 1500);
+      _toOverlay({'t': 'play', 'e': 'sad'});
+    } catch (e) {
+      if (!mounted || _chatId != sentId) return;
+      final errMsg = e.toString().replaceFirst('Exception: ', '');
+      setState(() {
+        _messages.add({
+          'role': 'ai',
+          'text': errMsg.isNotEmpty && errMsg != 'null' ? errMsg : _errorText,
+        });
+      });
       _scrollDown();
       _orb.play('sad', ms: 2000);
       _toOverlay({'t': 'play', 'e': 'sad'});
@@ -364,6 +405,235 @@ class _ChatScreenState extends State<ChatScreen> {
       setState(() => _listening = true);
       _orb.play('curious', ms: 30000);
     }
+  }
+
+  void _openProfileDialog() {
+    showDialog(
+      context: context,
+      barrierColor: Colors.black54,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final p = _profile ?? {};
+          final name = (p['name'] ?? 'Usuario').toString();
+          final email = (p['email'] ?? '').toString();
+          final picture = (p['picture'] ?? '').toString();
+          final plan = (p['plan'] ?? 'free').toString().toUpperCase();
+          final remaining = (p['requests_remaining'] ?? 0).toString();
+          final limit = (p['daily_limit'] ?? 100).toString();
+          final totalUsed = (p['total_used'] ?? 0).toString();
+          final resetSecs = (p['reset_in_seconds'] as num?)?.toInt() ?? 0;
+          final resetText = QuotaExceededException(
+            plan: plan,
+            resetInSeconds: resetSecs,
+            resetAt: '',
+            dailyLimit: 100,
+          ).formatRemaining();
+
+          return Dialog(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+            child: Container(
+              width: 320,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: const Color(0xFF141417),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: const Color(0xFF26262C)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 26,
+                        backgroundColor: const Color(0xFF1C1C21),
+                        backgroundImage:
+                            picture.isNotEmpty ? NetworkImage(picture) : null,
+                        child: picture.isEmpty
+                            ? Text(
+                                name.isNotEmpty ? name[0].toUpperCase() : 'O',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              )
+                            : null,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (email.isNotEmpty)
+                              Text(
+                                email,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Color(0xFF8A8A96),
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded, color: Color(0xFF8A8A96), size: 20),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1C1C21),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFF26262C)),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Plan actual',
+                              style: TextStyle(color: Color(0xFF8A8A96), fontSize: 13),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF5EEAD4).withOpacity(0.14),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                plan,
+                                style: const TextStyle(
+                                  color: Color(0xFF5EEAD4),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Solicitudes hoy',
+                              style: TextStyle(color: Color(0xFF8A8A96), fontSize: 13),
+                            ),
+                            Text(
+                              '$remaining / $limit',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Total usadas',
+                              style: TextStyle(color: Color(0xFF8A8A96), fontSize: 13),
+                            ),
+                            Text(
+                              totalUsed,
+                              style: const TextStyle(color: Colors.white, fontSize: 13),
+                            ),
+                          ],
+                        ),
+                        if (resetSecs > 0) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Renovación',
+                                style: TextStyle(color: Color(0xFF8A8A96), fontSize: 13),
+                              ),
+                              Text(
+                                resetText,
+                                style: const TextStyle(color: Color(0xFFD4D4D8), fontSize: 12.5),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF5EEAD4),
+                        foregroundColor: const Color(0xFF09090B),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Pagos con PayPal disponibles próximamente'),
+                            backgroundColor: Color(0xFF1C1C21),
+                          ),
+                        );
+                      },
+                      child: const Text(
+                        'Mejorar plan',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton(
+                      onPressed: () async {
+                        Navigator.pop(ctx);
+                        await AuthService.signOut();
+                        if (!mounted) return;
+                        Navigator.of(context).pushAndRemoveUntil(
+                          MaterialPageRoute(builder: (_) => const AuthGate()),
+                          (_) => false,
+                        );
+                      },
+                      child: const Text(
+                        'Cerrar sesión',
+                        style: TextStyle(color: Color(0xFF8A8A96)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   void _pickVoice() {
@@ -647,6 +917,13 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _buildDrawer() {
+    final p = _profile ?? {};
+    final name = (p['name'] ?? 'Mi cuenta').toString();
+    final picture = (p['picture'] ?? '').toString();
+    final plan = (p['plan'] ?? 'free').toString().toUpperCase();
+    final remaining = (p['requests_remaining'] ?? 0).toString();
+    final limit = (p['daily_limit'] ?? 100).toString();
+
     return Drawer(
       backgroundColor: const Color(0xFF0E0E11),
       child: SafeArea(
@@ -703,6 +980,74 @@ class _ChatScreenState extends State<ChatScreen> {
                         );
                       },
                     ),
+            ),
+            const Divider(color: Color(0xFF26262C), height: 1),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: InkWell(
+                onTap: () {
+                  Navigator.pop(context);
+                  _openProfileDialog();
+                },
+                borderRadius: BorderRadius.circular(16),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF141417),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFF26262C)),
+                  ),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 19,
+                        backgroundColor: const Color(0xFF1C1C21),
+                        backgroundImage:
+                            picture.isNotEmpty ? NetworkImage(picture) : null,
+                        child: picture.isEmpty
+                            ? Text(
+                                name.isNotEmpty ? name[0].toUpperCase() : 'O',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              )
+                            : null,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              '$plan · $remaining/$limit hoy',
+                              style: const TextStyle(
+                                color: Color(0xFF5EEAD4),
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: Color(0xFF8A8A96),
+                        size: 20,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -782,6 +1127,62 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  Widget _buildQuotaCard(String plan, String resetText) {
+    final isFree = plan.toLowerCase() == 'free';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF141417),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFF26262C)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.hourglass_empty_rounded, color: Color(0xFF5EEAD4), size: 18),
+              const SizedBox(width: 8),
+              Text(
+                isFree ? 'Has alcanzado tu límite gratuito' : 'Límite de solicitudes alcanzado',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            isFree
+                ? 'Tus solicitudes gratuitas diarias se renuevan $resetText. También puedes mejorar tu plan para continuar al instante.'
+                : 'Tu cuota actual se renueva $resetText.',
+            style: const TextStyle(color: Color(0xFFD4D4D8), fontSize: 13.5, height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 36,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF5EEAD4),
+                foregroundColor: const Color(0xFF09090B),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+              onPressed: _openProfileDialog,
+              child: const Text(
+                'Ver perfil y plan',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildChatList() {
     return ListView.builder(
       controller: _scroll,
@@ -799,6 +1200,13 @@ class _ChatScreenState extends State<ChatScreen> {
         }
 
         final msg = _messages[index];
+        if (msg['role'] == 'quota') {
+          return _buildQuotaCard(
+            (msg['plan'] ?? 'free').toString(),
+            (msg['reset'] ?? 'mañana').toString(),
+          );
+        }
+
         final isUser = msg['role'] == 'user';
         final fullText = msg['text'].toString();
         final isAnimating = !isUser && _animatingIndex == index;
