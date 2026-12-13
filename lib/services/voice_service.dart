@@ -31,7 +31,7 @@ class VoiceService {
   static const String _modelUrl =
       'https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip';
   static const String _modelFolder = 'vosk-model-small-es-0.42';
-  static const String _voiceKey = 'orbit_selected_voice';
+  static const String _voicePrefKey = 'orbit_selected_voice';
 
   static final AudioPlayer _player = AudioPlayer();
   static final FlutterTts _fallbackTts = FlutterTts();
@@ -54,16 +54,13 @@ class VoiceService {
   static Future<void> loadSavedVoice() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_voiceKey);
-      if (raw == null || raw.isEmpty) return;
-      final d = jsonDecode(raw);
-      if (d is Map) {
-        final id = (d['id'] ?? '').toString();
-        final name = (d['name'] ?? '').toString();
-        final locale = (d['locale'] ?? 'es').toString();
-        final isLocal = d['isLocal'] == true || id.startsWith('local:');
-        if (id.isNotEmpty && name.isNotEmpty) {
-          voice = TtsVoice(id, name, locale: locale, isLocal: isLocal);
+      final savedId = prefs.getString(_voicePrefKey);
+      if (savedId == null || savedId.isEmpty) return;
+      final all = await ApiService.getAllVoices();
+      for (final v in all) {
+        if (v.id == savedId) {
+          voice = v;
+          return;
         }
       }
     } catch (_) {}
@@ -73,15 +70,7 @@ class VoiceService {
     voice = v;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _voiceKey,
-        jsonEncode({
-          'id': v.id,
-          'name': v.name,
-          'locale': v.locale,
-          'isLocal': v.isLocal,
-        }),
-      );
+      await prefs.setString(_voicePrefKey, v.id);
     } catch (_) {}
   }
 
@@ -234,16 +223,17 @@ class VoiceService {
         .trim();
   }
 
-  static List<String> _splitChunks(String text) {
+  static List<String> _splitChunks(String text, {int maxLen = 220}) {
     final cleaned = clean(text);
     if (cleaned.isEmpty) return [];
+    if (cleaned.length <= maxLen) return [cleaned];
     final sentences = cleaned.split(RegExp(r'(?<=[.!?])\s+'));
     final chunks = <String>[];
     var current = '';
     for (final s in sentences) {
       if (current.isEmpty) {
         current = s;
-      } else if (current.length + s.length + 1 <= 220) {
+      } else if (current.length + s.length + 1 <= maxLen) {
         current = '$current $s';
       } else {
         chunks.add(current);
@@ -291,11 +281,9 @@ class VoiceService {
       await stopListening();
     }
     await stop();
-    if (voiceId == null) {
-      await loadSavedVoice();
-    }
-    final chunks = _splitChunks(text);
-    if (chunks.isEmpty) {
+
+    final cleaned = clean(text);
+    if (cleaned.isEmpty) {
       onEnd?.call();
       return;
     }
@@ -303,17 +291,19 @@ class VoiceService {
     final activeVoiceId = voiceId ?? voice.id;
     _isSpeaking = true;
     final session = ++_speakSession;
-    _invokeOnStart(onStart, chunks.join(' ').length * 70);
+    _invokeOnStart(onStart, cleaned.length * 70);
 
     try {
       if (ApiService.isLocalVoice(activeVoiceId)) {
-        for (var i = 0; i < chunks.length; i++) {
+        final localParts = _splitChunks(cleaned, maxLen: 3500);
+        for (final part in localParts) {
           if (!_isSpeaking || session != _speakSession) break;
-          await ApiService.speakLocal(chunks[i], activeVoiceId);
+          await ApiService.speakLocal(part, activeVoiceId);
         }
         return;
       }
 
+      final chunks = _splitChunks(cleaned, maxLen: 220);
       Future<Uint8List?>? nextAudio = _fetchTtsSafe(chunks[0], activeVoiceId);
       for (var i = 0; i < chunks.length; i++) {
         if (!_isSpeaking || session != _speakSession) break;
@@ -353,7 +343,9 @@ class VoiceService {
   static Future<void> stop() async {
     _speakSession++;
     _isSpeaking = false;
-    await ApiService.stopLocalSpeech();
+    try {
+      await ApiService.stopLocalSpeech();
+    } catch (_) {}
     try {
       await _player.stop();
     } catch (_) {}
