@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../services/api_service.dart';
 import '../services/chat_store.dart';
+import '../services/intent_router.dart';
 import '../services/voice_service.dart';
 import '../widgets/markdown_view.dart';
 import '../widgets/orb_controller.dart';
@@ -26,19 +26,19 @@ class _AssistantSheetState extends State<AssistantSheet>
     duration: const Duration(seconds: 2),
   );
 
+  final List> _sessionMessages = [];
   String? _chatId;
-  final List> _messages = [];
   String? _reply;
   String _screenContext = '';
   bool _useScreenContext = true;
   bool _busy = false;
+  String _statusText = 'Ejecutando...';
   bool _listening = false;
 
   @override
   void initState() {
     super.initState();
     VoiceService.loadSavedVoice();
-    _loadInitialScreenContext();
     _channel.setMethodCallHandler((call) async {
       if (!mounted) return;
       if (call.method == 'onScreenContext') {
@@ -58,25 +58,11 @@ class _AssistantSheetState extends State<AssistantSheet>
             _listening = false;
             _screenContext = '';
             _chatId = null;
-            _messages.clear();
-            _reply = null;
+            _sessionMessages.clear();
           });
         }
       }
     });
-  }
-
-  Future<void> _loadInitialScreenContext() async {
-    try {
-      final ctx =
-          ((await _channel.invokeMethod('getScreenContext')) ?? '').toString().trim();
-      if (mounted && ctx.isNotEmpty) {
-        setState(() {
-          _screenContext = ctx;
-          _useScreenContext = true;
-        });
-      }
-    } catch (_) {}
   }
 
   @override
@@ -91,17 +77,20 @@ class _AssistantSheetState extends State<AssistantSheet>
     super.dispose();
   }
 
-  Future<void> _persistChat() async {
-    if (_messages.isEmpty) return;
+  Future<void> _persist() async {
+    if (_sessionMessages.isEmpty) return;
     _chatId ??= DateTime.now().millisecondsSinceEpoch.toString();
-    final first = _messages.first['text'] ?? 'Asistente';
+    final first = _sessionMessages.firstWhere(
+      (m) => m['role'] == 'user',
+      orElse: () => _sessionMessages.first,
+    )['text'] ?? 'Chat';
     final title = first.length > 40 ? '${first.substring(0, 40)}…' : first;
     await ChatStore.save(
       ChatConversation(
         id: _chatId!,
         title: title,
         updated: DateTime.now().millisecondsSinceEpoch,
-        messages: List>.from(_messages),
+        messages: List>.from(_sessionMessages),
       ),
     );
   }
@@ -138,21 +127,22 @@ class _AssistantSheetState extends State<AssistantSheet>
   Future<void> _send() async {
     final text = _controller.text.trim();
     if (text.isEmpty || _busy) return;
+    await VoiceService.loadSavedVoice();
     if (_listening) {
       await VoiceService.stopListening();
       if (mounted) setState(() => _listening = false);
     }
     await VoiceService.stop();
-    await VoiceService.loadSavedVoice();
     _focusNode.unfocus();
     _controller.clear();
     _spinController.repeat();
-    _chatId ??= DateTime.now().millisecondsSinceEpoch.toString();
-    final sentId = _chatId;
     setState(() {
       _busy = true;
+      _statusText = 'Ejecutando...';
       _reply = null;
+      _sessionMessages.add({'role': 'user', 'text': text});
     });
+    _persist();
     _orb.bump('nod');
     _orb.play('think', ms: 30000);
 
@@ -161,23 +151,22 @@ class _AssistantSheetState extends State<AssistantSheet>
         ? 'Contenido visible en pantalla:\n$_screenContext\n\nPregunta del usuario:\n$text'
         : text;
 
-    final apiMessages = _messages
-        .map((m) => {
-              'role': m['role'] == 'ai' ? 'assistant' : 'user',
-              'content': m['text'] ?? '',
-            })
-        .toList()
-      ..add({'role': 'user', 'content': payload});
-
-    _messages.add({'role': 'user', 'text': text});
-    await _persistChat();
-
     try {
-      final res = await ApiService.sendChat(apiMessages);
-      if (!mounted || _chatId != sentId) return;
-      _messages.add({'role': 'ai', 'text': res});
-      await _persistChat();
-      setState(() => _reply = res);
+      final res = await IntentRouter.process(
+        userText: text,
+        history: [
+          {'role': 'user', 'content': payload},
+        ],
+        onStatus: (status) {
+          if (mounted) setState(() => _statusText = status);
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        _reply = res;
+        _sessionMessages.add({'role': 'ai', 'text': res});
+      });
+      _persist();
       _orb.reactToText(res);
       VoiceService.speak(
         res,
@@ -391,9 +380,9 @@ class _AssistantSheetState extends State<AssistantSheet>
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                const Text(
-                                  'Pensando...',
-                                  style: TextStyle(
+                                Text(
+                                  _statusText,
+                                  style: const TextStyle(
                                     color: Color(0xFF8A8A96),
                                     fontSize: 14,
                                   ),
