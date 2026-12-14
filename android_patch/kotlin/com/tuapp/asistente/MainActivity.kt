@@ -8,6 +8,8 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         OrbitBridge.register(this, flutterEngine)
         CallBridge.register(this, flutterEngine)
+        CallAudioRecorder.register(flutterEngine.dartExecutor.binaryMessenger, cacheDir)
+
     }
 
     override fun onResume() {
