@@ -7,6 +7,18 @@ import 'auth_service.dart';
 
 typedef ApiMap = Map<String, dynamic>;
 
+class CallStreamEvent {
+  final String type;
+  final String text;
+  final String reply;
+
+  const CallStreamEvent({
+    required this.type,
+    this.text = '',
+    this.reply = '',
+  });
+}
+
 class QuotaExceededException implements Exception {
   final String plan;
   final int resetInSeconds;
@@ -173,6 +185,62 @@ class ApiService {
     final reply = _extract(jsonDecode(utf8.decode(res.bodyBytes))).trim();
     if (reply.isEmpty) throw Exception('Respuesta vacía');
     return reply;
+  }
+
+  static Stream<CallStreamEvent> sendCallAudioStream({
+    required String audioPath,
+    required List messages,
+  }) async* {
+    final activeToken = await _getToken();
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('${ApiConfig.baseUrl}${ApiConfig.chatPath}'),
+    );
+    request.headers['Authorization'] = 'Bearer $activeToken';
+    request.fields['mode'] = 'call';
+    request.fields['stream'] = 'true';
+    request.fields['messages'] = jsonEncode(messages);
+    request.files.add(await http.MultipartFile.fromPath('audio', audioPath));
+
+    final streamedResponse = await _client.send(request).timeout(ApiConfig.timeout);
+
+    if (streamedResponse.statusCode == 429) {
+      final raw = await streamedResponse.stream.bytesToString();
+      final decoded = jsonDecode(raw);
+      final map = decoded is Map ? decoded : {};
+      throw QuotaExceededException(
+        plan: (map['plan'] ?? 'free').toString(),
+        resetInSeconds: (map['reset_in_seconds'] as num?)?.toInt() ?? 0,
+        resetAt: (map['reset_at'] ?? '').toString(),
+        dailyLimit: (map['daily_limit'] as num?)?.toInt() ?? 100,
+      );
+    }
+
+    if (streamedResponse.statusCode != 200) {
+      throw Exception('Error ${streamedResponse.statusCode}');
+    }
+
+    final lines = streamedResponse.stream
+        .transform(utf8.decoder)
+        .transform(const LineSplitter());
+
+    await for (final rawLine in lines) {
+      final line = rawLine.trim();
+      if (!line.startsWith('data:')) continue;
+      final payload = line.substring(5).trim();
+      if (payload == '[DONE]') break;
+      try {
+        final decoded = jsonDecode(payload);
+        if (decoded is Map) {
+          final type = (decoded['type'] ?? '').toString();
+          final text = (decoded['text'] ?? '').toString();
+          final reply = (decoded['reply'] ?? '').toString();
+          if (type.isNotEmpty) {
+            yield CallStreamEvent(type: type, text: text, reply: reply);
+          }
+        }
+      } catch (_) {}
+    }
   }
 
   static Future<List<TtsVoice>> getLocalVoices({bool refresh = false}) async {
