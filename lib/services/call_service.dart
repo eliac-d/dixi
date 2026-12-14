@@ -3,8 +3,7 @@ import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:record/record.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'api_service.dart';
 import 'chat_store.dart';
 import 'voice_service.dart';
@@ -18,8 +17,8 @@ class CallService extends ChangeNotifier {
   }
 
   static const MethodChannel _channel = MethodChannel('orbit/call');
+  static const MethodChannel _audioChannel = MethodChannel('orbit/call_audio');
   final AudioPlayer _sfxPlayer = AudioPlayer();
-  final AudioRecorder _recorder = AudioRecorder();
 
   bool isInCall = false;
   bool isMuted = false;
@@ -101,57 +100,45 @@ class CallService extends ChangeNotifier {
     }
   }
 
-  Future<void> _stopRecorderSafely({bool deleteFile = false}) async {
+  Future<String?> _stopNativeRecorder({bool deleteFile = false}) async {
     _vadTimer?.cancel();
     _vadTimer = null;
     try {
-      if (await _recorder.isRecording()) {
-        final path = await _recorder.stop();
-        if (deleteFile && path != null && path.isNotEmpty) {
-          final file = File(path);
-          if (await file.exists()) {
-            await file.delete();
-          }
-        }
-      }
-    } catch (_) {}
+      return await _audioChannel.invokeMethod<String>(
+        'stop',
+        {'delete': deleteFile},
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _listenLoop() async {
     if (!isInCall || isMuted || isSpeaking || isThinking) return;
 
-    final hasPermission = await _recorder.hasPermission();
-    if (!hasPermission) {
+    final perm = await Permission.microphone.request();
+    if (!perm.isGranted) {
       isListening = false;
       _setStatus('Sin permiso de micrófono');
       return;
     }
 
-    await _stopRecorderSafely(deleteFile: true);
+    await _stopNativeRecorder(deleteFile: true);
     if (!isInCall || isMuted || isSpeaking || isThinking) return;
 
-    final dir = await getTemporaryDirectory();
     final epoch = _turnEpoch;
-    final audioPath =
-        '${dir.path}/orbit_call_${DateTime.now().millisecondsSinceEpoch}.wav';
-
+    bool started = false;
     try {
-      await _recorder.start(
-        const RecordConfig(
-          encoder: AudioEncoder.wav,
-          sampleRate: 16000,
-          numChannels: 1,
-          autoGain: true,
-          echoCancel: true,
-          noiseSuppress: true,
-        ),
-        path: audioPath,
-      );
+      started = await _audioChannel.invokeMethod<bool>('start') ?? false;
     } catch (_) {
+      started = false;
+    }
+
+    if (!started) {
       isListening = false;
       _setStatus('Error de micrófono');
       await Future.delayed(const Duration(milliseconds: 900));
-      if (isInCall && !isMuted && !isSpeaking && !isThinking) {
+      if (isInCall && !isMuted && !isSpeaking && !isThinking && epoch == _turnEpoch) {
         await _listenLoop();
       }
       return;
@@ -171,15 +158,14 @@ class CallService extends ChangeNotifier {
       if (!isInCall || isMuted || epoch != _turnEpoch) {
         finishing = true;
         timer.cancel();
-        await _stopRecorderSafely(deleteFile: true);
+        await _stopNativeRecorder(deleteFile: true);
         return;
       }
 
       elapsedMs += 120;
       double db = -160.0;
       try {
-        final amp = await _recorder.getAmplitude();
-        db = amp.current;
+        db = await _audioChannel.invokeMethod<double>('amplitude') ?? -160.0;
       } catch (_) {}
 
       if (db > -34.0) {
@@ -194,7 +180,7 @@ class CallService extends ChangeNotifier {
         timer.cancel();
         isListening = false;
         notifyListeners();
-        final recordedPath = await _recorder.stop();
+        final recordedPath = await _stopNativeRecorder(deleteFile: false);
         if (recordedPath != null &&
             recordedPath.isNotEmpty &&
             isInCall &&
@@ -206,7 +192,7 @@ class CallService extends ChangeNotifier {
         finishing = true;
         timer.cancel();
         isListening = false;
-        await _stopRecorderSafely(deleteFile: true);
+        await _stopNativeRecorder(deleteFile: true);
         if (isInCall && !isMuted && !isSpeaking && !isThinking && epoch == _turnEpoch) {
           await _listenLoop();
         }
@@ -377,7 +363,7 @@ class CallService extends ChangeNotifier {
     isMuted = !isMuted;
     if (isMuted) {
       _turnEpoch++;
-      await _stopRecorderSafely(deleteFile: true);
+      await _stopNativeRecorder(deleteFile: true);
       isListening = false;
       _setStatus('Silenciado');
     } else {
@@ -417,7 +403,7 @@ class CallService extends ChangeNotifier {
     _timer?.cancel();
     _timer = null;
 
-    await _stopRecorderSafely(deleteFile: true);
+    await _stopNativeRecorder(deleteFile: true);
     await VoiceService.stop();
 
     if (playEndSound) {
