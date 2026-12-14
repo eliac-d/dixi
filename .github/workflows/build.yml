@@ -5,6 +5,10 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+  actions: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -52,7 +56,14 @@ jobs:
       - run: flutter pub run flutter_launcher_icons
       - run: flutter build apk --release
 
+      - name: Limpiar Artifacts anteriores
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "/repos/${{ github.repository }}/actions/artifacts" --paginate -q '.artifacts[].id' | xargs -r -I{} gh api -X DELETE "/repos/${{ github.repository }}/actions/artifacts/{}" || true
+
       - uses: actions/upload-artifact@v4
         with:
           name: orbit-flutter-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 1
