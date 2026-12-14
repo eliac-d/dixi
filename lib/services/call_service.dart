@@ -9,6 +9,8 @@ import 'api_service.dart';
 import 'chat_store.dart';
 import 'voice_service.dart';
 
+typedef CallMessage = Map<String, String>;
+
 class CallService extends ChangeNotifier {
   static final CallService instance = CallService._();
   CallService._() {
@@ -33,8 +35,8 @@ class CallService extends ChangeNotifier {
   Timer? _vadTimer;
   int _turnEpoch = 0;
   String _conversationId = '';
-  final List<ChatMsg> _history = [];
-  final List<ChatMsg> _storedMessages = [];
+  final List<CallMessage> _history = [];
+  final List<CallMessage> _storedMessages = [];
   final List<String> _speechQueue = [];
   bool _isDrainingSpeech = false;
   bool _streamDone = false;
@@ -227,7 +229,7 @@ class CallService extends ChangeNotifier {
     try {
       await for (final event in ApiService.sendCallAudioStream(
         audioPath: audioPath,
-        messages: List<ChatMsg>.from(_history),
+        messages: List<CallMessage>.from(_history),
       )) {
         if (!isInCall || epoch != _turnEpoch) break;
 
@@ -365,7 +367,7 @@ class CallService extends ChangeNotifier {
         id: _conversationId,
         title: title,
         updated: DateTime.now().millisecondsSinceEpoch,
-        messages: List<ChatMsg>.from(_storedMessages),
+        messages: List<CallMessage>.from(_storedMessages),
       ),
     );
   }
