@@ -16,7 +16,7 @@ dependencies:
   google_sign_in: ^6.1.6
   flutter_tts: ^3.8.5
   vosk_flutter_2: ^1.0.5
-  record: ^5.2.1
+  record: 5.2.0
   path_provider: ^2.1.2
   archive: ^3.6.1
   url_launcher: ^6.2.4
