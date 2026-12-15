@@ -14,6 +14,7 @@ struct LlamaSession {
 };
 
 static std::atomic<bool> g_stop{false};
+static bool g_backend_initialized = false;
 
 static std::string jstring_to_string(JNIEnv * env, jstring s) {
     if (!s) return "";
@@ -23,12 +24,31 @@ static std::string jstring_to_string(JNIEnv * env, jstring s) {
     return out;
 }
 
+static bool is_complete_utf8(const std::string & s) {
+    if (s.empty()) return true;
+    size_t i = s.size();
+    while (i > 0 && (s[i - 1] & 0xC0) == 0x80) i--;
+    if (i == 0) return false;
+    unsigned char c = s[i - 1];
+    int need = 0;
+    if ((c & 0x80) == 0) need = 1;
+    else if ((c & 0xE0) == 0xC0) need = 2;
+    else if ((c & 0xF0) == 0xE0) need = 3;
+    else if ((c & 0xF8) == 0xF0) need = 4;
+    else return false;
+    return (s.size() - (i - 1)) >= (size_t) need;
+}
+
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_tuapp_asistente_actions_LlamaBridge_nativeLoadModel(
-    JNIEnv * env, jobject /*thiz*/, jstring jpath, jint n_ctx, jint n_threads) {
+    JNIEnv * env, jobject, jstring jpath, jint n_ctx, jint n_threads) {
 
     std::string path = jstring_to_string(env, jpath);
-    llama_backend_init();
+
+    if (!g_backend_initialized) {
+        llama_backend_init();
+        g_backend_initialized = true;
+    }
 
     llama_model_params mparams = llama_model_default_params();
     mparams.use_mmap = true;
@@ -58,7 +78,7 @@ Java_com_tuapp_asistente_actions_LlamaBridge_nativeLoadModel(
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_orbit_assistant_actions_LlamaBridge_nativeGenerate(
+Java_com_tuapp_asistente_actions_LlamaBridge_nativeGenerate(
     JNIEnv * env, jobject thiz, jlong ptr, jstring jprompt,
     jint max_tokens, jfloat temperature, jfloat top_p) {
 
@@ -72,36 +92,36 @@ Java_com_orbit_assistant_actions_LlamaBridge_nativeGenerate(
     jmethodID midToken = env->GetMethodID(cls, "onNativeToken", "(Ljava/lang/String;)V");
     jmethodID midDone = env->GetMethodID(cls, "onNativeDone", "()V");
 
-    // Tokenizar prompt
     const llama_vocab * vocab = session->vocab;
-    int n_prompt = -llama_tokenize(vocab, prompt.c_str(), prompt.size(), nullptr, 0, true, true);
+
+    int n_prompt = -llama_tokenize(vocab, prompt.c_str(), (int32_t) prompt.size(), nullptr, 0, true, true);
     if (n_prompt <= 0) {
         env->CallVoidMethod(thiz, midDone);
         return;
     }
+
     std::vector<llama_token> tokens(n_prompt);
-    if (llama_tokenize(vocab, prompt.c_str(), prompt.size(), tokens.data(), tokens.size(), true, true) < 0) {
+    if (llama_tokenize(vocab, prompt.c_str(), (int32_t) prompt.size(), tokens.data(), (int32_t) tokens.size(), true, true) < 0) {
         env->CallVoidMethod(thiz, midDone);
         return;
     }
 
-    // Limitar al contexto disponible
     int n_ctx = llama_n_ctx(session->ctx);
     if ((int) tokens.size() > n_ctx - max_tokens - 8) {
         int keep = n_ctx - max_tokens - 8;
         if (keep > 0) {
             tokens.erase(tokens.begin(), tokens.end() - keep);
+        } else {
+            tokens.resize(1);
         }
     }
 
-    // Decodificar prompt
-    llama_batch batch = llama_batch_get_one(tokens.data(), tokens.size());
+    llama_batch batch = llama_batch_get_one(tokens.data(), (int32_t) tokens.size());
     if (llama_decode(session->ctx, batch) != 0) {
         env->CallVoidMethod(thiz, midDone);
         return;
     }
 
-    // Sampler
     auto * smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
     llama_sampler_chain_add(smpl, llama_sampler_init_top_k(40));
     llama_sampler_chain_add(smpl, llama_sampler_init_top_p(top_p, 1));
@@ -118,9 +138,7 @@ Java_com_orbit_assistant_actions_LlamaBridge_nativeGenerate(
         int n = llama_token_to_piece(vocab, id, piece, sizeof(piece), 0, true);
         if (n > 0) {
             utf8buf.append(piece, n);
-            // Emitir cuando sea UTF-8 razonablemente completo
-            bool flush = utf8buf.size() >= 4 || (unsigned char) piece[n - 1] < 0x80;
-            if (flush) {
+            if (is_complete_utf8(utf8buf)) {
                 jstring js = env->NewStringUTF(utf8buf.c_str());
                 if (js) {
                     env->CallVoidMethod(thiz, midToken, js);
@@ -134,7 +152,7 @@ Java_com_orbit_assistant_actions_LlamaBridge_nativeGenerate(
         if (llama_decode(session->ctx, b) != 0) break;
     }
 
-    if (!utf8buf.empty()) {
+    if (!utf8buf.empty() && is_complete_utf8(utf8buf)) {
         jstring js = env->NewStringUTF(utf8buf.c_str());
         if (js) {
             env->CallVoidMethod(thiz, midToken, js);
@@ -147,14 +165,14 @@ Java_com_orbit_assistant_actions_LlamaBridge_nativeGenerate(
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_orbit_assistant_actions_LlamaBridge_nativeStop(
-    JNIEnv * /*env*/, jobject /*thiz*/, jlong /*ptr*/) {
+Java_com_tuapp_asistente_actions_LlamaBridge_nativeStop(
+    JNIEnv *, jobject, jlong) {
     g_stop.store(true);
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_orbit_assistant_actions_LlamaBridge_nativeFree(
-    JNIEnv * /*env*/, jobject /*thiz*/, jlong ptr) {
+Java_com_tuapp_asistente_actions_LlamaBridge_nativeFree(
+    JNIEnv *, jobject, jlong ptr) {
     auto * session = reinterpret_cast<LlamaSession *>(ptr);
     if (!session) return;
     if (session->ctx) llama_free(session->ctx);
