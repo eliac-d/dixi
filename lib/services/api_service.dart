@@ -131,8 +131,6 @@ class ApiService {
     return '';
   }
 
-  // ───────────────────────── Hardware / modelo local ─────────────────────────
-
   static Future<Map<String, dynamic>> _getHardwareInfo() async {
     try {
       final info = await _hardwareChannel.invokeMethod<Map>('getInfo');
@@ -279,8 +277,6 @@ class ApiService {
     }
   }
 
-  // ───────────────────────── Chat online / híbrido ─────────────────────────
-
   static Future<String> sendChat(List messages) async {
     final prefs = await SharedPreferences.getInstance();
     final backendPref =
@@ -368,8 +364,6 @@ class ApiService {
     if (reply.isEmpty) throw Exception('Respuesta vacía');
     return reply;
   }
-
-  // ───────────────────────── Perfil y resto de métodos ─────────────────────────
 
   static Future<ApiMap?> getProfile() async {
     try {
