@@ -40,7 +40,7 @@ jobs:
 
       - name: Patch Signing Config
         run: |
-          printf '%s\n' '-keep class com.sun.jna.* { *; }' '-keepclassmembers class * extends com.sun.jna.* { public *; }' > android/app/proguard-rules.pro
+          printf '%s\n' '-keep class com.sun.jna.* { *; }' '-keepclassmembers class * extends com.sun.jna.* { public *; }' '-keep class com.tuapp.asistente.actions.** { *; }' '-keepclasseswithmembernames class * { native <methods>; }' > android/app/proguard-rules.pro
           sed -i '/android {/a \    signingConfigs {\n        release {\n            storeFile file(System.getProperty("user.home") + "/.android/debug.keystore")\n            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }\n    }' android/app/build.gradle
           sed -i 's/buildTypes {/buildTypes {\n        release {\n            signingConfig signingConfigs.release\n            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"\n        }/' android/app/build.gradle
 
@@ -51,6 +51,31 @@ jobs:
           cp android_patch/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
           cp android_patch/res/xml/interaction_service.xml android/app/src/main/res/xml/interaction_service.xml
           cp -r android_patch/kotlin/com/tuapp/asistente/* android/app/src/main/kotlin/com/tuapp/asistente/
+
+      - name: Build llama.cpp
+        run: |
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git llama.cpp
+          NDK_DIR="${ANDROID_NDK_HOME:-$ANDROID_NDK_ROOT}"
+          if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR" ]; then
+            NDK_DIR=$(ls -d $ANDROID_SDK_ROOT/ndk/* | sort -V | tail -n 1)
+          fi
+          for ABI in arm64-v8a; do
+            cmake -S android_patch/cpp -B build_llama_$ABI \
+              -DCMAKE_TOOLCHAIN_FILE="$NDK_DIR/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI=$ABI \
+              -DANDROID_PLATFORM=android-30 \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DGGML_OPENMP=OFF \
+              -DGGML_NATIVE=OFF \
+              -DLLAMA_BUILD_TESTS=OFF \
+              -DLLAMA_BUILD_EXAMPLES=OFF \
+              -DLLAMA_BUILD_SERVER=OFF \
+              -DLLAMA_CURL=OFF \
+              -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,max-page-size=16384"
+            cmake --build build_llama_$ABI -j$(nproc)
+            mkdir -p android/app/src/main/jniLibs/$ABI
+            find build_llama_$ABI -name "*.so" -exec cp {} android/app/src/main/jniLibs/$ABI/ \;
+          done
 
       - run: flutter pub get
       - run: flutter pub run flutter_launcher_icons
