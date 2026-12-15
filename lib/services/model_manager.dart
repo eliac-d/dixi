@@ -95,20 +95,25 @@ class DownloadEvent {
       );
 }
 
+/// Gestiona el catálogo de modelos, descargas, instalación y activación.
+///
+/// IMPORTANTE: NO se suscribe a `orbit/llm_events`. La generación local y el
+/// streaming de tokens los maneja `ApiService`, que es el único suscriptor de
+/// ese EventChannel. Así evitamos que dos listeners peleen por el mismo sink
+/// nativo y se pierdan eventos.
 class ModelManager {
   static const _prefActive = 'orbit_active_model';
   static const _prefInstalled = 'orbit_installed_models';
+  static const _prefActivePath = 'orbit_active_model_path';
+  static const _prefActiveFile = 'orbit_active_model_file';
+
   static const _channelHardware = MethodChannel('orbit/hardware');
   static const _channelDownload = MethodChannel('orbit/download');
   static const _channelLlm = MethodChannel('orbit/llm');
   static const _eventDownload = EventChannel('orbit/download_events');
-  static const _eventLlm = EventChannel('orbit/llm_events');
 
-  final _downloadController =
-      StreamController<DownloadEvent>.broadcast();
-  final _tokenController = StreamController<String>.broadcast();
+  final _downloadController = StreamController<DownloadEvent>.broadcast();
   StreamSubscription? _dlSub;
-  StreamSubscription? _llmSub;
 
   List<ModelInfo> catalog = [];
   Set<String> installed = {};
@@ -120,7 +125,6 @@ class ModelManager {
   String modelsDir = '';
 
   Stream<DownloadEvent> get downloadEvents => _downloadController.stream;
-  Stream<String> get tokenStream => _tokenController.stream;
 
   Future<void> init({String? catalogUrl}) async {
     final info = await _channelHardware.invokeMethod<Map>('getInfo');
@@ -139,21 +143,16 @@ class ModelManager {
     _dlSub ??= _eventDownload.receiveBroadcastStream().listen((e) {
       if (e is Map) _downloadController.add(DownloadEvent.fromMap(e));
     });
-    _llmSub ??= _eventLlm.receiveBroadcastStream().listen((e) {
-      if (e is Map && e['type'] == 'token') {
-        _tokenController.add((e['text'] ?? '') as String);
-      }
-    });
 
-    await fetchCatalog(catalogUrl ??
-        'https://tu-dominio.com/data/models.json');
+    await fetchCatalog(
+        catalogUrl ?? 'https://orbit.dictolat.workers.dev/data/models.json');
     await _cleanOrphanInstalled();
   }
 
   Future<void> fetchCatalog(String url) async {
-    final res = await http.get(Uri.parse(url)).timeout(
-          const Duration(seconds: 15),
-        );
+    final res = await http
+        .get(Uri.parse(url))
+        .timeout(const Duration(seconds: 15));
     if (res.statusCode != 200) {
       throw Exception('Catálogo HTTP ${res.statusCode}');
     }
@@ -219,18 +218,36 @@ class ModelManager {
         .invokeMethod('deleteFile', {'filename': m.filename});
     installed.remove(m.id);
     await _persistInstalled();
+
     if (activeId == m.id) {
       activeId = null;
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_prefActive);
+      await prefs.remove(_prefActivePath);
+      await prefs.remove(_prefActiveFile);
     }
   }
 
+  /// Activa un modelo instalado.
+  ///
+  /// Persiste además `orbit_active_model_path` y `orbit_active_model_file`
+  /// en SharedPreferences para que `ApiService` pueda localizar el archivo
+  /// del modelo activo sin depender de que este manager esté inicializado.
   Future<void> setActive(String id, {bool loadNow = true}) async {
     if (!installed.contains(id)) return;
     activeId = id;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefActive, id);
+
+    try {
+      final m = catalog.firstWhere((x) => x.id == id);
+      if (modelsDir.isNotEmpty) {
+        final p = '$modelsDir/${m.filename}';
+        await prefs.setString(_prefActivePath, p);
+        await prefs.setString(_prefActiveFile, m.filename);
+      }
+    } catch (_) {}
+
     if (loadNow) await loadActiveModel();
   }
 
@@ -243,13 +260,27 @@ class ModelManager {
     }
   }
 
+  /// Devuelve la ruta absoluta del modelo activo si existe en disco.
+  /// Primero intenta construirla desde `modelsDir` + `filename`; si falla,
+  /// cae a la ruta persistida en SharedPreferences (útil cuando el manager
+  /// aún no ha corrido `init()`).
   Future<String?> activeModelPath() async {
     final m = activeModel;
-    if (m == null || modelsDir.isEmpty) return null;
-    final f = File('$modelsDir/${m.filename}');
-    return await f.exists() ? f.path : null;
+    if (m != null && modelsDir.isNotEmpty) {
+      final f = File('$modelsDir/${m.filename}');
+      if (await f.exists()) return f.path;
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(_prefActivePath);
+    if (saved != null && saved.isNotEmpty && await File(saved).exists()) {
+      return saved;
+    }
+    return null;
   }
 
+  /// Carga el modelo activo en el motor nativo (llama.cpp).
+  /// No se suscribe a eventos; solo dispara la carga.
   Future<bool> loadActiveModel({int nCtx = 4096}) async {
     final path = await activeModelPath();
     if (path == null) return false;
@@ -262,25 +293,16 @@ class ModelManager {
     return ok ?? false;
   }
 
-  Future<void> generate(
-    String prompt, {
-    int maxTokens = 256,
-    double temperature = 0.7,
-    double topP = 0.9,
-  }) async {
-    await _channelLlm.invokeMethod('generate', {
-      'prompt': prompt,
-      'maxTokens': maxTokens,
-      'temperature': temperature,
-      'topP': topP,
-    });
-  }
-
   Future<void> stopGeneration() async {
     await _channelLlm.invokeMethod('stop');
   }
 
   Future<void> unload() async {
     await _channelLlm.invokeMethod('unload');
+  }
+
+  void dispose() {
+    _dlSub?.cancel();
+    _downloadController.close();
   }
 }
