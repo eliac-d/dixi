@@ -7,13 +7,12 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.Settings
-import android.bluetooth.BluetoothAdapter
-import android.net.wifi.WifiManager
 import java.util.Locale
 
 object SystemActions {
@@ -117,21 +116,11 @@ object SystemActions {
 
     fun toggleBluetooth(context: Context, enabled: Boolean?): Boolean {
         return runCatching {
-            if (Build.VERSION.SDK_INT >= 33) {
-                val intent = Intent(Settings.Panel.ACTION_BLUETOOTH).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(intent)
-                true
-            } else {
-                val adapter = BluetoothAdapter.getDefaultAdapter()
-                if (adapter == null) return@runCatching false
-                @Suppress("DEPRECATION")
-                if (enabled == null) {
-                    if (adapter.isEnabled) adapter.disable() else adapter.enable()
-                } else if (enabled) adapter.enable() else adapter.disable()
-                true
+            val intent = Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
+            context.startActivity(intent)
+            true
         }.getOrDefault(false)
     }
 
@@ -163,7 +152,7 @@ object SystemActions {
                 return@runCatching true
             }
             val resolver = context.contentResolver
-            var current = Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+            val current = Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, 128)
             val max = 255
             val newVal = when (direction?.lowercase(Locale.getDefault())?.trim()) {
                 "up" -> (current + 30).coerceAtMost(max)
