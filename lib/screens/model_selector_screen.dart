@@ -36,8 +36,9 @@ class _ModelSelectorScreenState extends State<ModelSelectorScreen> {
         _downloads[e.modelId] = e;
         if (e.status == 'complete') {
           widget.manager.installed.add(e.modelId);
-        } else if (e.status == 'cancelled' || e.status == 'error') {
-          if (e.status == 'cancelled') _downloads.remove(e.modelId);
+        }
+        if (e.status == 'cancelled') {
+          _downloads.remove(e.modelId);
         }
       });
     });
@@ -63,8 +64,10 @@ class _ModelSelectorScreenState extends State<ModelSelectorScreen> {
       appBar: AppBar(
         backgroundColor: _bg,
         elevation: 0,
-        title: const Text('Modelos locales',
-            style: TextStyle(color: _text, fontWeight: FontWeight.w700)),
+        title: const Text(
+          'Modelos locales',
+          style: TextStyle(color: _text, fontWeight: FontWeight.w700),
+        ),
         iconTheme: const IconThemeData(color: _text),
       ),
       body: Column(
@@ -72,31 +75,44 @@ class _ModelSelectorScreenState extends State<ModelSelectorScreen> {
           _banner(m),
           _floatingDownloads(),
           Expanded(
-            child: RefreshIndicator(
-              color: _accent,
-              backgroundColor: _surface,
-              onRefresh: () => m.fetchCatalog(
-                  'https://tu-dominio.com/data/models.json'),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                children: [
-                  if (recommended != null) ...[
-                    _sectionTitle('Recomendado para tu teléfono'),
-                    const SizedBox(height: 8),
-                    _card(recommended, highlighted: true),
-                    const SizedBox(height: 24),
-                  ],
-                  if (others.isNotEmpty) ...[
-                    _sectionTitle('Otros modelos'),
-                    const SizedBox(height: 8),
-                    ...others.map((x) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _card(x),
-                        )),
-                  ],
-                ],
-              ),
-            ),
+            child: m.catalog.isEmpty
+                ? const Center(
+                    child: Text(
+                      'No hay modelos disponibles',
+                      style: TextStyle(color: _muted),
+                    ),
+                  )
+                : RefreshIndicator(
+                    color: _accent,
+                    backgroundColor: _surface,
+                    onRefresh: () async {
+                      try {
+                        await m.refreshCatalog();
+                      } catch (_) {}
+                      if (mounted) setState(() {});
+                    },
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                      children: [
+                        if (recommended != null) ...[
+                          _sectionTitle('Recomendado para tu teléfono'),
+                          const SizedBox(height: 8),
+                          _card(recommended, highlighted: true),
+                          const SizedBox(height: 24),
+                        ],
+                        if (others.isNotEmpty) ...[
+                          _sectionTitle('Otros modelos'),
+                          const SizedBox(height: 8),
+                          ...others.map(
+                            (x) => Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: _card(x),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
           ),
         ],
       ),
@@ -152,8 +168,12 @@ class _ModelSelectorScreenState extends State<ModelSelectorScreen> {
       ),
       child: Column(
         children: active.map((e) {
-          final model = widget.manager.catalog
-              .firstWhere((x) => x.id == e.modelId);
+          String name = e.modelId;
+          try {
+            name = widget.manager.catalog
+                .firstWhere((x) => x.id == e.modelId)
+                .name;
+          } catch (_) {}
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Column(
@@ -166,7 +186,7 @@ class _ModelSelectorScreenState extends State<ModelSelectorScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Instalando ${model.name}',
+                        'Instalando $name',
                         style: const TextStyle(
                           color: _accent,
                           fontSize: 12,
@@ -318,6 +338,40 @@ class _ModelSelectorScreenState extends State<ModelSelectorScreen> {
             onPressed: () => widget.manager.cancel(model.id),
             style: TextButton.styleFrom(foregroundColor: _danger),
             child: const Text('Cancelar'),
+          ),
+        ],
+      );
+    }
+
+    if (dl?.status == 'error') {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Error: ${dl!.error ?? 'desconocido'}',
+            style: const TextStyle(color: _danger, fontSize: 11),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.refresh, size: 16),
+              label: const Text('Reintentar'),
+              onPressed: () => widget.manager.install(model),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _accent,
+                foregroundColor: _bg,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                textStyle: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
+              ),
+            ),
           ),
         ],
       );
