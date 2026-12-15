@@ -1,41 +1,50 @@
 {
-  "appAliases": {
-    "wsp": "WhatsApp",
-    "whats": "WhatsApp",
-    "wasap": "WhatsApp",
-    "whatsapp": "WhatsApp",
-    "spoti": "Spotify",
-    "spotify": "Spotify",
-    "yt": "YouTube",
-    "youtube": "YouTube",
-    "ig": "Instagram",
-    "insta": "Instagram",
-    "instagram": "Instagram",
-    "fb": "Facebook",
-    "face": "Facebook",
-    "facebook": "Facebook",
-    "tiktok": "TikTok",
-    "tik tok": "TikTok",
-    "maps": "Google Maps",
-    "google maps": "Google Maps",
-    "chrome": "Chrome",
-    "navegador": "Chrome",
-    "camara": "Cámara",
-    "galeria": "Galería",
-    "fotos": "Fotos",
-    "reloj": "Reloj",
-    "alarma": "Reloj",
-    "calculadora": "Calculadora",
-    "calendario": "Calendario",
-    "ajustes": "Ajustes",
-    "configuracion": "Ajustes",
-    "telefono": "Teléfono",
-    "mensajes": "Mensajes",
-    "gmail": "Gmail",
-    "correo": "Gmail",
-    "telegram": "Telegram",
-    "netflix": "Netflix",
-    "uber": "Uber"
+  "fillers": [
+    "oye", "hey", "eh", "por", "favor", "porfa", "puedes", "podrias",
+    "quiero", "necesito", "me", "mi", "mis", "el", "la", "los", "las",
+    "un", "una", "a", "de", "del", "al", "que", "ayuda", "ahorita",
+    "mira", "fijate", "solo", "nada", "porfavor"
+  ],
+  "verbGroups": {
+    "on": ["enciend", "prend", "activ", "abre", "ilumin", "pon"],
+    "off": ["apag", "desactiv", "quit", "cierr", "cort"],
+    "up": ["sub", "aument", "mas", "elev", "subele"],
+    "down": ["baj", "disminu", "menos", "reduc", "bajale"],
+    "mute": ["silenci", "mute", "quita el sonido"],
+    "unmute": ["quita el silencio", "activa el sonido"],
+    "play": ["reproduc", "pon", "toc", "escuch", "inici", "play", "reanud", "continua"],
+    "pause": ["paus", "deten", "par", "silenci"],
+    "next": ["siguiente", "cambi", "pasa", "otra"],
+    "prev": ["anterior", "regres", "volver"],
+    "call": ["llam", "marc", "disc", "telefone", "comunic", "contact"],
+    "take": ["tom", "sac", "captur", "haz", "hazte", "dispar"],
+    "open": ["abre", "abrir", "abreme", "inici", "ejecut", "lanz"],
+    "search": ["busc", "buscas", "buscar", "encuentr"],
+    "go": ["llev", "ir a", "ve a", "como llegar", "direccion", "ubicacion", "donde queda", "busca en maps", "abre maps", "abre el mapa"],
+    "ask": ["dime", "que", "cual", "cuando", "como", "cuanto", "en que", "cuanta"],
+    "set": ["pon", "program", "cre", "inici", "haz", "temporizador", "alarma"],
+    "send": ["mand", "envi", "escrib", "chate"]
+  },
+  "objectGroups": {
+    "flashlight": ["linterna", "flash", "luz", "lampara"],
+    "volume": ["volumen", "sonido", "audio"],
+    "music": ["musica", "cancion", "tema", "pista", "rola"],
+    "wifi": ["wifi", "wlan", "red inalambrica", "internet inalambrico"],
+    "bluetooth": ["bluetooth", "bt"],
+    "airplane": ["avion", "modo avion"],
+    "brightness": ["brillo", "luminosidad", "pantalla"],
+    "timer": ["temporizador", "timer", "cuenta regresiva", "cronometro"],
+    "alarm": ["alarma", "despertador"],
+    "calendar": ["calendario", "agenda"],
+    "settings": ["ajustes", "configuracion"],
+    "youtube": ["youtube", "yt"],
+    "maps": ["maps", "mapa", "google maps"],
+    "photo": ["foto", "fotografia", "imagen", "camara"],
+    "selfie": ["selfie", "selfi", "camara frontal", "frontal"],
+    "time": ["hora", "fecha", "dia", "ano"],
+    "battery": ["bateria", "carga"],
+    "url": ["enlace", "link", "pagina", "url"],
+    "whatsapp": ["whatsapp", "wsp", "wasap"]
   },
   "actionLabels": {
     "openApp": {
@@ -98,10 +107,40 @@
       "success": "Listo, abriendo WhatsApp.",
       "error": "No pude abrir WhatsApp."
     },
-    "dialPhone": {
-      "status": "Abriendo marcador...",
-      "success": "Listo, preparando llamada a {target}.",
-      "error": "No pude abrir el marcador telefónico."
+    "dialPhoneDirect": {
+      "status": "Llamando a {target}...",
+      "success": "Listo, llamando a {target}.",
+      "error": "No pude iniciar la llamada a {target}."
+    },
+    "takePhoto": {
+      "status": "Tomando foto...",
+      "success": "Listo, foto tomada y guardada en tu galería.",
+      "error": "No pude tomar la foto."
+    },
+    "toggleWifi": {
+      "status": "Ajustando Wi-Fi...",
+      "success": "Listo, abriendo el control de Wi-Fi.",
+      "error": "No pude abrir el control de Wi-Fi."
+    },
+    "toggleBluetooth": {
+      "status": "Ajustando Bluetooth...",
+      "success": "Listo, abriendo el control de Bluetooth.",
+      "error": "No pude abrir el control de Bluetooth."
+    },
+    "toggleAirplane": {
+      "status": "Ajustando modo avión...",
+      "success": "Listo, abriendo el control de red.",
+      "error": "No pude abrir el control de red."
+    },
+    "setBrightness": {
+      "status": "Ajustando brillo...",
+      "success": "Listo, brillo actualizado.",
+      "error": "No pude cambiar el brillo."
+    },
+    "getBattery": {
+      "status": "Consultando batería...",
+      "success": "{target}",
+      "error": "No pude leer la batería."
     },
     "openUrl": {
       "status": "Abriendo enlace...",
@@ -113,14 +152,7 @@
     {
       "id": "flashlight_on",
       "action": "flashlight",
-      "keywords": [
-        "enciende la linterna",
-        "prende la linterna",
-        "activa la linterna",
-        "abrir linterna",
-        "pon la linterna",
-        "enciende el flash"
-      ],
+      "match": { "verbs": ["on"], "objects": ["flashlight"], "minScore": 0.7 },
       "params": { "enabled": true },
       "status": "Encendiendo linterna...",
       "success": "Listo, he encendido tu linterna.",
@@ -129,12 +161,7 @@
     {
       "id": "flashlight_off",
       "action": "flashlight",
-      "keywords": [
-        "apaga la linterna",
-        "desactiva la linterna",
-        "quita la linterna",
-        "apaga el flash"
-      ],
+      "match": { "verbs": ["off"], "objects": ["flashlight"], "minScore": 0.7 },
       "params": { "enabled": false },
       "status": "Apagando linterna...",
       "success": "Listo, he apagado tu linterna.",
@@ -143,14 +170,7 @@
     {
       "id": "media_next",
       "action": "mediaControl",
-      "keywords": [
-        "siguiente cancion",
-        "cambia la musica",
-        "cambia de cancion",
-        "pasa la cancion",
-        "siguiente pista",
-        "otra cancion"
-      ],
+      "match": { "verbs": ["next"], "objects": ["music"], "minScore": 0.7 },
       "params": { "action": "next" },
       "status": "Cambiando de canción...",
       "success": "Listo, pasé a la siguiente canción.",
@@ -159,12 +179,7 @@
     {
       "id": "media_prev",
       "action": "mediaControl",
-      "keywords": [
-        "cancion anterior",
-        "regresa la cancion",
-        "pista anterior",
-        "volver a la cancion anterior"
-      ],
+      "match": { "verbs": ["prev"], "objects": ["music"], "minScore": 0.7 },
       "params": { "action": "previous" },
       "status": "Volviendo a la canción anterior...",
       "success": "Listo, volví a la canción anterior.",
@@ -173,13 +188,7 @@
     {
       "id": "media_pause",
       "action": "mediaControl",
-      "keywords": [
-        "pausa la musica",
-        "pausar musica",
-        "deten la musica",
-        "para la musica",
-        "silencia la musica"
-      ],
+      "match": { "verbs": ["pause"], "objects": ["music"], "minScore": 0.7 },
       "params": { "action": "pause" },
       "status": "Pausando reproducción...",
       "success": "Listo, he pausado la música.",
@@ -188,12 +197,7 @@
     {
       "id": "media_play",
       "action": "mediaControl",
-      "keywords": [
-        "reanuda la musica",
-        "continua la musica",
-        "pon play",
-        "seguir reproduciendo"
-      ],
+      "match": { "verbs": ["play"], "objects": ["music"], "minScore": 0.7 },
       "params": { "action": "play" },
       "status": "Reanudando reproducción...",
       "success": "Listo, música reanudada.",
@@ -202,12 +206,7 @@
     {
       "id": "volume_up",
       "action": "setVolume",
-      "keywords": [
-        "sube el volumen",
-        "subir volumen",
-        "mas volumen",
-        "subele al volumen"
-      ],
+      "match": { "verbs": ["up"], "objects": ["volume"], "minScore": 0.7 },
       "params": { "direction": "up" },
       "status": "Subiendo volumen...",
       "success": "Listo, he subido el volumen.",
@@ -216,12 +215,7 @@
     {
       "id": "volume_down",
       "action": "setVolume",
-      "keywords": [
-        "baja el volumen",
-        "bajar volumen",
-        "menos volumen",
-        "bajale al volumen"
-      ],
+      "match": { "verbs": ["down"], "objects": ["volume"], "minScore": 0.7 },
       "params": { "direction": "down" },
       "status": "Bajando volumen...",
       "success": "Listo, he bajado el volumen.",
@@ -230,28 +224,25 @@
     {
       "id": "volume_mute",
       "action": "setVolume",
-      "keywords": [
-        "silencia el telefono",
-        "pon silencio",
-        "mutea el volumen",
-        "quita el sonido"
-      ],
+      "match": { "verbs": ["mute"], "objects": ["volume"], "minScore": 0.7 },
       "params": { "direction": "mute" },
       "status": "Silenciando dispositivo...",
       "success": "Listo, he silenciado el volumen multimedia.",
       "error": "No pude silenciar el volumen."
     },
     {
+      "id": "volume_unmute",
+      "action": "setVolume",
+      "match": { "verbs": ["unmute"], "objects": ["volume"], "minScore": 0.7 },
+      "params": { "direction": "unmute" },
+      "status": "Activando sonido...",
+      "success": "Listo, he activado el sonido.",
+      "error": "No pude activar el sonido."
+    },
+    {
       "id": "local_datetime",
       "action": "localDateTime",
-      "keywords": [
-        "que hora es",
-        "dime la hora",
-        "que fecha es",
-        "en que fecha estamos",
-        "que dia es hoy",
-        "en que ano estamos"
-      ],
+      "match": { "verbs": ["ask"], "objects": ["time"], "minScore": 0.6 },
       "status": "Consultando reloj local...",
       "success": "{target}",
       "error": "No pude leer la fecha local."
@@ -259,12 +250,7 @@
     {
       "id": "open_calendar",
       "action": "openCalendar",
-      "keywords": [
-        "abre el calendario",
-        "ver calendario",
-        "muestrame el calendario",
-        "mi agenda"
-      ],
+      "match": { "verbs": ["open"], "objects": ["calendar"], "minScore": 0.7 },
       "status": "Abriendo calendario...",
       "success": "Listo, he abierto tu calendario.",
       "error": "No pude abrir el calendario."
@@ -272,12 +258,7 @@
     {
       "id": "open_settings",
       "action": "openSettings",
-      "keywords": [
-        "abre ajustes",
-        "abre configuracion",
-        "ir a configuracion",
-        "abrir ajustes"
-      ],
+      "match": { "verbs": ["open"], "objects": ["settings"], "minScore": 0.7 },
       "status": "Abriendo ajustes...",
       "success": "Listo, he abierto los ajustes.",
       "error": "No pude abrir los ajustes."
@@ -285,13 +266,7 @@
     {
       "id": "youtube_search",
       "action": "openYouTube",
-      "keywords": [
-        "busca en youtube",
-        "buscar en youtube",
-        "pon en youtube",
-        "abre en youtube",
-        "ver en youtube"
-      ],
+      "match": { "verbs": ["search", "open", "play"], "objects": ["youtube"], "minScore": 0.7 },
       "extractTarget": true,
       "status": "Buscando en YouTube...",
       "success": "Listo, abriendo {target} en YouTube.",
@@ -300,14 +275,7 @@
     {
       "id": "play_music",
       "action": "playMusic",
-      "keywords": [
-        "reproduce la cancion",
-        "reproduce musica de",
-        "pon la cancion",
-        "reproduce",
-        "pon musica de",
-        "escuchar"
-      ],
+      "match": { "verbs": ["play"], "objects": ["music"], "minScore": 0.7 },
       "extractTarget": true,
       "status": "Buscando {target}...",
       "success": "Listo, reproduciendo {target}.",
@@ -316,28 +284,24 @@
     {
       "id": "maps_search",
       "action": "openMaps",
-      "keywords": [
-        "como llegar a",
-        "busca en maps",
-        "ubicacion de",
-        "llevame a",
-        "donde queda"
-      ],
+      "match": { "verbs": ["go", "search"], "objects": [], "minScore": 0.6 },
       "extractTarget": true,
       "status": "Buscando {target} en Maps...",
       "success": "Listo, abriendo {target} en Google Maps.",
       "error": "No pude abrir Google Maps."
     },
     {
+      "id": "open_maps_app",
+      "action": "openMaps",
+      "match": { "verbs": ["open"], "objects": ["maps"], "minScore": 0.7 },
+      "status": "Abriendo Maps...",
+      "success": "Listo, he abierto Google Maps.",
+      "error": "No pude abrir Google Maps."
+    },
+    {
       "id": "set_timer",
       "action": "setTimer",
-      "keywords": [
-        "temporizador de",
-        "temporizador en",
-        "pon un temporizador",
-        "cuenta regresiva de",
-        "cronometro de"
-      ],
+      "match": { "verbs": ["set"], "objects": ["timer"], "minScore": 0.4 },
       "parser": "timer",
       "status": "Programando temporizador...",
       "success": "Listo, he programado un temporizador de {target}.",
@@ -346,31 +310,149 @@
     {
       "id": "set_alarm",
       "action": "setAlarm",
-      "keywords": [
-        "pon una alarma",
-        "alarma a las",
-        "despiertame a las",
-        "crea una alarma"
-      ],
+      "match": { "verbs": ["set"], "objects": ["alarm"], "minScore": 0.4 },
       "parser": "alarm",
       "status": "Programando alarma...",
       "success": "Listo, alarma configurada para las {target}.",
       "error": "No pude configurar la alarma."
     },
     {
+      "id": "open_camera_app",
+      "action": "openApp",
+      "match": { "verbs": ["open"], "objects": ["photo"], "minScore": 0.7 },
+      "params": { "app": "Cámara" },
+      "status": "Abriendo cámara...",
+      "success": "Listo, he abierto la cámara.",
+      "error": "No pude abrir la cámara."
+    },
+    {
+      "id": "take_photo",
+      "action": "takePhoto",
+      "match": { "verbs": ["take"], "objects": ["photo"], "minScore": 0.7 },
+      "params": { "lens": "back", "flash": false },
+      "status": "Tomando foto...",
+      "success": "Listo, foto tomada y guardada en tu galería.",
+      "error": "No pude tomar la foto."
+    },
+    {
+      "id": "take_selfie",
+      "action": "takePhoto",
+      "match": { "verbs": ["take"], "objects": ["selfie"], "minScore": 0.7 },
+      "params": { "lens": "front", "flash": false },
+      "status": "Tomando selfie...",
+      "success": "Listo, selfie tomada y guardada en tu galería.",
+      "error": "No pude tomar la selfie."
+    },
+    {
+      "id": "wifi_on",
+      "action": "toggleWifi",
+      "match": { "verbs": ["on"], "objects": ["wifi"], "minScore": 0.7 },
+      "params": { "enabled": true },
+      "status": "Encendiendo Wi-Fi...",
+      "success": "Listo, abriendo el control de Wi-Fi.",
+      "error": "No pude abrir el control de Wi-Fi."
+    },
+    {
+      "id": "wifi_off",
+      "action": "toggleWifi",
+      "match": { "verbs": ["off"], "objects": ["wifi"], "minScore": 0.7 },
+      "params": { "enabled": false },
+      "status": "Apagando Wi-Fi...",
+      "success": "Listo, abriendo el control de Wi-Fi.",
+      "error": "No pude abrir el control de Wi-Fi."
+    },
+    {
+      "id": "bluetooth_on",
+      "action": "toggleBluetooth",
+      "match": { "verbs": ["on"], "objects": ["bluetooth"], "minScore": 0.7 },
+      "params": { "enabled": true },
+      "status": "Encendiendo Bluetooth...",
+      "success": "Listo, abriendo el control de Bluetooth.",
+      "error": "No pude abrir el control de Bluetooth."
+    },
+    {
+      "id": "bluetooth_off",
+      "action": "toggleBluetooth",
+      "match": { "verbs": ["off"], "objects": ["bluetooth"], "minScore": 0.7 },
+      "params": { "enabled": false },
+      "status": "Apagando Bluetooth...",
+      "success": "Listo, abriendo el control de Bluetooth.",
+      "error": "No pude abrir el control de Bluetooth."
+    },
+    {
+      "id": "airplane_on",
+      "action": "toggleAirplane",
+      "match": { "verbs": ["on"], "objects": ["airplane"], "minScore": 0.7 },
+      "params": { "enabled": true },
+      "status": "Activando modo avión...",
+      "success": "Listo, abriendo el control de red.",
+      "error": "No pude abrir el control de red."
+    },
+    {
+      "id": "airplane_off",
+      "action": "toggleAirplane",
+      "match": { "verbs": ["off"], "objects": ["airplane"], "minScore": 0.7 },
+      "params": { "enabled": false },
+      "status": "Desactivando modo avión...",
+      "success": "Listo, abriendo el control de red.",
+      "error": "No pude abrir el control de red."
+    },
+    {
+      "id": "brightness_up",
+      "action": "setBrightness",
+      "match": { "verbs": ["up"], "objects": ["brightness"], "minScore": 0.7 },
+      "params": { "direction": "up" },
+      "status": "Subiendo brillo...",
+      "success": "Listo, brillo actualizado.",
+      "error": "No pude cambiar el brillo."
+    },
+    {
+      "id": "brightness_down",
+      "action": "setBrightness",
+      "match": { "verbs": ["down"], "objects": ["brightness"], "minScore": 0.7 },
+      "params": { "direction": "down" },
+      "status": "Bajando brillo...",
+      "success": "Listo, brillo actualizado.",
+      "error": "No pude cambiar el brillo."
+    },
+    {
+      "id": "battery_status",
+      "action": "getBattery",
+      "match": { "verbs": ["ask"], "objects": ["battery"], "minScore": 0.6 },
+      "status": "Consultando batería...",
+      "success": "{target}",
+      "error": "No pude leer la batería."
+    },
+    {
+      "id": "open_whatsapp",
+      "action": "openWhatsApp",
+      "match": { "verbs": ["open"], "objects": ["whatsapp"], "minScore": 0.7 },
+      "status": "Abriendo WhatsApp...",
+      "success": "Listo, abriendo WhatsApp.",
+      "error": "No pude abrir WhatsApp."
+    },
+    {
+      "id": "open_url",
+      "action": "openUrl",
+      "match": { "verbs": ["open"], "objects": ["url"], "minScore": 0.7 },
+      "extractTarget": true,
+      "status": "Abriendo enlace...",
+      "success": "Listo, he abierto el enlace.",
+      "error": "No pude abrir el enlace."
+    },
+    {
+      "id": "dial_phone_direct",
+      "action": "dialPhoneDirect",
+      "match": { "verbs": ["call"], "objects": [], "minScore": 0.6 },
+      "extractTarget": true,
+      "status": "Llamando a {target}...",
+      "success": "Listo, llamando a {target}.",
+      "error": "No pude iniciar la llamada a {target}."
+    },
+    {
       "id": "open_app",
       "action": "openApp",
-      "keywords": [
-        "abreme la aplicacion de",
-        "abre la aplicacion de",
-        "abreme la app de",
-        "abre la app de",
-        "abreme",
-        "abre",
-        "abrir",
-        "inicia",
-        "ejecuta"
-      ],
+      "match": { "verbs": ["open"], "objects": [], "minScore": 0.6 },
       "extractTarget": true,
       "status": "Abriendo {target}...",
       "success": "Listo, he abierto {target} correctamente.",
