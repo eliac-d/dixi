@@ -254,6 +254,35 @@ object OrbitBridge {
                     val number = call.argument<String>("number") ?: ""
                     result.success(CommsActions.dialPhone(context, number))
                 }
+                "callPhoneDirect" -> {
+                    val number = call.argument<String>("number") ?: ""
+                    result.success(CommsActions.callPhoneDirect(context, number))
+                }
+                "takePhoto" -> {
+                    val lens = call.argument<String>("lens") ?: "back"
+                    val flash = call.argument<Boolean>("flash") ?: false
+                    result.success(SystemActions.takePhoto(context, lens, flash))
+                }
+                "toggleWifi" -> {
+                    val enabled = call.argument<Boolean>("enabled")
+                    result.success(SystemActions.toggleWifi(context, enabled))
+                }
+                "toggleBluetooth" -> {
+                    val enabled = call.argument<Boolean>("enabled")
+                    result.success(SystemActions.toggleBluetooth(context, enabled))
+                }
+                "toggleAirplane" -> {
+                    val enabled = call.argument<Boolean>("enabled")
+                    result.success(SystemActions.toggleAirplane(context, enabled))
+                }
+                "setBrightness" -> {
+                    val direction = call.argument<String>("direction")
+                    val level = call.argument<Int>("level")
+                    result.success(SystemActions.setBrightness(context, direction, level))
+                }
+                "getBattery" -> {
+                    result.success(SystemActions.getBattery(context))
+                }
                 "openWhatsApp" -> {
                     val phone = call.argument<String>("phone") ?: ""
                     val text = call.argument<String>("text") ?: ""
