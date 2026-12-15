@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -82,6 +84,11 @@ class ApiService {
   static String? token;
   static final http.Client _client = http.Client();
   static const MethodChannel _localTtsChannel = MethodChannel('orbit/tts');
+  static const MethodChannel _hardwareChannel = MethodChannel('orbit/hardware');
+  static const MethodChannel _llmChannel = MethodChannel('orbit/llm');
+  static const EventChannel _llmEvents = EventChannel('orbit/llm_events');
+
+  static String? _loadedLocalModelPath;
   static final Map<String, List<int>> _ttsCache = {};
   static List<TtsVoice>? _localVoicesCache;
 
@@ -124,25 +131,198 @@ class ApiService {
     return '';
   }
 
-  static Future<ApiMap?> getProfile() async {
+  // ───────────────────────── Hardware / modelo local ─────────────────────────
+
+  static Future<Map<String, dynamic>> _getHardwareInfo() async {
     try {
-      final activeToken = await _getToken();
-      final res = await _client.get(
-        Uri.parse('${ApiConfig.baseUrl}${ApiConfig.mePath}'),
-        headers: {'Authorization': 'Bearer $activeToken'},
-      ).timeout(ApiConfig.timeout);
-      if (res.statusCode == 200) {
-        final raw = utf8.decode(res.bodyBytes);
-        final data = ApiMap.from(jsonDecode(raw) as Map);
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('orbit_user_data', raw);
-        return data;
+      final info = await _hardwareChannel.invokeMethod<Map>('getInfo');
+      return Map<String, dynamic>.from(info ?? {});
+    } catch (_) {
+      return {};
+    }
+  }
+
+  static Future<String?> _getActiveModelPath() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString('orbit_active_model_path');
+    if (saved != null && saved.isNotEmpty && await File(saved).exists()) {
+      return saved;
+    }
+
+    final file = prefs.getString('orbit_active_model_file');
+    if (file != null && file.isNotEmpty) {
+      final hw = await _getHardwareInfo();
+      final modelsDir = (hw['modelsDir'] ?? '').toString();
+      if (modelsDir.isNotEmpty) {
+        final candidate = '$modelsDir/$file';
+        if (await File(candidate).exists()) {
+          await prefs.setString('orbit_active_model_path', candidate);
+          return candidate;
+        }
       }
-    } catch (_) {}
+    }
     return null;
   }
 
+  static Future<void> _ensureLocalModelLoaded(String path) async {
+    if (_loadedLocalModelPath == path) return;
+
+    try {
+      final loaded = await _llmChannel.invokeMethod<String>('loadedPath');
+      if (loaded == path) {
+        _loadedLocalModelPath = path;
+        return;
+      }
+    } catch (_) {}
+
+    final hw = await _getHardwareInfo();
+    final threads = (hw['cpuCores'] as num?)?.toInt() ?? 4;
+
+    final ok = await _llmChannel.invokeMethod<bool>('loadModel', {
+      'path': path,
+      'nCtx': 4096,
+      'nThreads': threads,
+    });
+
+    if (ok != true) {
+      throw Exception('No se pudo cargar el modelo local en memoria');
+    }
+    _loadedLocalModelPath = path;
+  }
+
+  static String _buildLocalPrompt(List messages) {
+    final sb = StringBuffer();
+    sb.writeln(
+      'Sistema: Eres Orbit, un asistente útil, directo y breve. Responde en español.',
+    );
+    for (final m in messages) {
+      if (m is Map) {
+        final role = (m['role'] ?? 'user').toString().toLowerCase();
+        final content = (m['content'] ?? '').toString().trim();
+        if (content.isEmpty) continue;
+        if (role == 'assistant') {
+          sb.writeln('Asistente: $content');
+        } else if (role == 'system') {
+          sb.writeln('Sistema: $content');
+        } else {
+          sb.writeln('Usuario: $content');
+        }
+      }
+    }
+    sb.writeln('Asistente:');
+    return sb.toString();
+  }
+
+  static Future<String?> _tryLocalChat(List messages) async {
+    final path = await _getActiveModelPath();
+    if (path == null) return null;
+
+    await _ensureLocalModelLoaded(path);
+
+    final prompt = _buildLocalPrompt(messages);
+    final completer = Completer<String>();
+    final buffer = StringBuffer();
+    StreamSubscription? sub;
+    Timer? timeout;
+
+    sub = _llmEvents.receiveBroadcastStream().listen(
+      (event) {
+        if (event is! Map) return;
+        final type = event['type']?.toString();
+        if (type == 'token') {
+          buffer.write((event['text'] ?? '').toString());
+        } else if (type == 'done') {
+          if (!completer.isCompleted) {
+            completer.complete(buffer.toString());
+          }
+        } else if (type == 'error') {
+          if (!completer.isCompleted) {
+            completer.completeError(
+              Exception(
+                (event['error'] ?? 'Error en el modelo local').toString(),
+              ),
+            );
+          }
+        }
+      },
+      onError: (e) {
+        if (!completer.isCompleted) completer.completeError(e);
+      },
+    );
+
+    timeout = Timer(const Duration(seconds: 180), () {
+      if (!completer.isCompleted) {
+        completer.completeError(
+          Exception('Tiempo de espera agotado en el modelo local'),
+        );
+      }
+    });
+
+    try {
+      await _llmChannel.invokeMethod('generate', {
+        'prompt': prompt,
+        'maxTokens': 256,
+        'temperature': 0.7,
+        'topP': 0.9,
+      });
+    } catch (e) {
+      if (!completer.isCompleted) completer.completeError(e);
+    }
+
+    try {
+      final result = await completer.future;
+      final cleaned = result.trim();
+      return cleaned.isEmpty ? null : cleaned;
+    } finally {
+      timeout.cancel();
+      await sub?.cancel();
+    }
+  }
+
+  // ───────────────────────── Chat online / híbrido ─────────────────────────
+
   static Future<String> sendChat(List messages) async {
+    final prefs = await SharedPreferences.getInstance();
+    final backendPref =
+        (prefs.getString('orbit_backend_pref') ?? 'auto').toLowerCase();
+    final hw = await _getHardwareInfo();
+    final online = (hw['online'] as bool?) ?? false;
+    final hasLocal = await _getActiveModelPath() != null;
+
+    if (backendPref == 'local') {
+      if (!hasLocal) {
+        throw Exception(
+          'No hay modelo local instalado. Instala uno en Ajustes > Modelos.',
+        );
+      }
+      final local = await _tryLocalChat(messages);
+      if (local != null) return local;
+      throw Exception('El modelo local no devolvió respuesta.');
+    }
+
+    if (backendPref == 'cloud' || online) {
+      try {
+        return await _sendChatCloud(messages);
+      } catch (e) {
+        if (backendPref == 'cloud') rethrow;
+        if (hasLocal) {
+          final local = await _tryLocalChat(messages);
+          if (local != null) return local;
+        }
+        rethrow;
+      }
+    }
+
+    if (hasLocal) {
+      final local = await _tryLocalChat(messages);
+      if (local != null) return local;
+      throw Exception('El modelo local no devolvió respuesta.');
+    }
+
+    throw Exception('Sin conexión a internet y sin modelo local instalado.');
+  }
+
+  static Future<String> _sendChatCloud(List messages) async {
     final activeToken = await _getToken();
     final headers = {
       'Content-Type': 'application/json',
@@ -150,6 +330,7 @@ class ApiService {
     };
     final lastMessage =
         messages.isNotEmpty ? (messages.last['content'] ?? '').toString() : '';
+
     final res = await _client
         .post(
           Uri.parse('${ApiConfig.baseUrl}${ApiConfig.chatPath}'),
@@ -182,9 +363,32 @@ class ApiService {
     if (res.statusCode != 200) {
       throw Exception('Error ${res.statusCode}');
     }
+
     final reply = _extract(jsonDecode(utf8.decode(res.bodyBytes))).trim();
     if (reply.isEmpty) throw Exception('Respuesta vacía');
     return reply;
+  }
+
+  // ───────────────────────── Perfil y resto de métodos ─────────────────────────
+
+  static Future<ApiMap?> getProfile() async {
+    try {
+      final activeToken = await _getToken();
+      final res = await _client
+          .get(
+            Uri.parse('${ApiConfig.baseUrl}${ApiConfig.mePath}'),
+            headers: {'Authorization': 'Bearer $activeToken'},
+          )
+          .timeout(ApiConfig.timeout);
+      if (res.statusCode == 200) {
+        final raw = utf8.decode(res.bodyBytes);
+        final data = ApiMap.from(jsonDecode(raw) as Map);
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('orbit_user_data', raw);
+        return data;
+      }
+    } catch (_) {}
+    return null;
   }
 
   static Stream<CallStreamEvent> sendCallAudioStream({
@@ -202,7 +406,8 @@ class ApiService {
     request.fields['messages'] = jsonEncode(messages);
     request.files.add(await http.MultipartFile.fromPath('audio', audioPath));
 
-    final streamedResponse = await _client.send(request).timeout(ApiConfig.timeout);
+    final streamedResponse =
+        await _client.send(request).timeout(ApiConfig.timeout);
 
     if (streamedResponse.statusCode == 429) {
       final raw = await streamedResponse.stream.bytesToString();
@@ -248,7 +453,8 @@ class ApiService {
       return _localVoicesCache!;
     }
     try {
-      final raw = await _localTtsChannel.invokeMethod<List<dynamic>>('getVoices');
+      final raw =
+          await _localTtsChannel.invokeMethod<List<dynamic>>('getVoices');
       if (raw == null) return [];
       final seen = <String>{};
       final voices = <TtsVoice>[];
@@ -331,6 +537,7 @@ class ApiService {
     if (res.statusCode != 200) {
       throw Exception('Error ${res.statusCode}');
     }
+
     List<int> audioBytes;
     final type = res.headers['content-type'] ?? '';
     if (type.contains('json')) {
@@ -338,13 +545,15 @@ class ApiService {
       if (d is Map) {
         final b64 = d['audio'] ?? d['base64'];
         if (b64 is String && b64.isNotEmpty) {
-          audioBytes = base64Decode(b64.contains(',') ? b64.split(',').last : b64);
+          audioBytes =
+              base64Decode(b64.contains(',') ? b64.split(',').last : b64);
           _saveTtsCache(cacheKey, audioBytes);
           return audioBytes;
         }
         final url = d['url'] ?? d['audio_url'];
         if (url is String && url.isNotEmpty) {
-          final a = await _client.get(Uri.parse(url)).timeout(ApiConfig.timeout);
+          final a =
+              await _client.get(Uri.parse(url)).timeout(ApiConfig.timeout);
           if (a.statusCode == 200) {
             audioBytes = a.bodyBytes;
             _saveTtsCache(cacheKey, audioBytes);
@@ -354,6 +563,7 @@ class ApiService {
       }
       throw Exception('TTS sin audio');
     }
+
     audioBytes = res.bodyBytes;
     _saveTtsCache(cacheKey, audioBytes);
     return audioBytes;
