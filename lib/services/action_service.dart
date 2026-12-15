@@ -17,6 +17,14 @@ class ActionService {
     return text.replaceAll(_actRegex, '').replaceAll(RegExp(r'\s{2,}'), ' ').trim();
   }
 
+  static Future<String?> getBattery() async {
+    try {
+      return await _channel.invokeMethod<String>('getBattery');
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<bool> execute(
     String action, {
     Map<String, dynamic>? params,
@@ -87,6 +95,32 @@ class ActionService {
           final number = (params?['number'] ?? target ?? '').toString().trim();
           if (number.isEmpty) return false;
           return await _channel.invokeMethod<bool>('dialPhone', {'number': number}) ?? false;
+        case 'dialPhoneDirect':
+          final number = (params?['number'] ?? target ?? '').toString().trim();
+          if (number.isEmpty) return false;
+          return await _channel.invokeMethod<bool>('callPhoneDirect', {'number': number}) ?? false;
+        case 'takePhoto':
+          return await _channel.invokeMethod<bool>('takePhoto', {
+            'lens': (params?['lens'] ?? 'back').toString(),
+            'flash': params?['flash'] == true,
+          }) ?? false;
+        case 'toggleWifi':
+          return await _channel.invokeMethod<bool>('toggleWifi', {
+            if (params?['enabled'] is bool) 'enabled': params!['enabled'],
+          }) ?? false;
+        case 'toggleBluetooth':
+          return await _channel.invokeMethod<bool>('toggleBluetooth', {
+            if (params?['enabled'] is bool) 'enabled': params!['enabled'],
+          }) ?? false;
+        case 'toggleAirplane':
+          return await _channel.invokeMethod<bool>('toggleAirplane', {
+            if (params?['enabled'] is bool) 'enabled': params!['enabled'],
+          }) ?? false;
+        case 'setBrightness':
+          return await _channel.invokeMethod<bool>('setBrightness', {
+            if (params?['direction'] != null) 'direction': params!['direction'],
+            if (params?['level'] != null) 'level': params!['level'],
+          }) ?? false;
         case 'openWhatsApp':
           return await _channel.invokeMethod<bool>('openWhatsApp', {
             'phone': (params?['phone'] ?? '').toString(),
@@ -94,7 +128,6 @@ class ActionService {
           }) ?? false;
         case 'openMaps':
           final query = (params?['query'] ?? target ?? '').toString().trim();
-          if (query.isEmpty) return false;
           return await _channel.invokeMethod<bool>('openMaps', {'query': query}) ?? false;
         case 'openUrl':
           final url = (params?['url'] ?? target ?? '').toString().trim();
