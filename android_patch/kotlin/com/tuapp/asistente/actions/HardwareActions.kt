@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.os.Environment
 import android.os.StatFs
 import java.io.File
 
@@ -59,6 +60,9 @@ object HardwareActions {
             else -> "flagship"
         }
 
+        val extDir = app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+        val modelsDir = File(extDir, "models").absolutePath
+
         return mapOf(
             "ramTotalMb" to ramTotalMb,
             "ramAvailMb" to ramAvailMb,
@@ -71,7 +75,7 @@ object HardwareActions {
             "networkType" to netType,
             "tier" to tier,
             "sdkInt" to Build.VERSION.SDK_INT,
-            "modelsDir" to File(app.getExternalFilesDir(null), "models").absolutePath
+            "modelsDir" to modelsDir
         )
     }
 }
