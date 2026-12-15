@@ -7,12 +7,15 @@ import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/chat_store.dart';
 import '../services/intent_router.dart';
+import '../services/model_manager.dart';
 import '../services/permission_service.dart';
 import '../services/voice_service.dart';
 import '../widgets/orb_controller.dart';
 import '../widgets/markdown_view.dart';
 import '../widgets/orb_widget.dart';
+import 'backend_settings_screen.dart';
 import 'call_screen.dart';
+import 'model_selector_screen.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
@@ -23,6 +26,8 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> {
   static const String _errorText = 'Error de conexión';
+  static final ModelManager _modelManager = ModelManager();
+  static bool _modelManagerReady = false;
 
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final TextEditingController _controller = TextEditingController();
@@ -48,6 +53,16 @@ class _ChatScreenState extends State<ChatScreen> {
     super.initState();
     _syncSavedVoice();
     _loadProfile();
+    _ensureModelManager();
+  }
+
+  Future<void> _ensureModelManager() async {
+    if (_modelManagerReady) return;
+    try {
+      await _modelManager.init();
+    } catch (_) {}
+    _modelManagerReady = true;
+    if (mounted) setState(() {});
   }
 
   Future<void> _syncSavedVoice() async {
@@ -116,6 +131,7 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       active = await FlutterOverlayWindow.isActive();
     } catch (_) {}
+    await _ensureModelManager();
     if (!mounted) return;
     setState(() {
       _history = list;
@@ -417,6 +433,26 @@ class _ChatScreenState extends State<ChatScreen> {
       setState(() => _listening = true);
       _orb.play('curious', ms: 30000);
     }
+  }
+
+  void _openModelSelector() {
+    Navigator.pop(context);
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ModelSelectorScreen(manager: _modelManager),
+      ),
+    ).then((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _openBackendSettings() {
+    Navigator.pop(context);
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const BackendSettingsScreen()),
+    );
   }
 
   void _openProfileDialog() {
@@ -935,6 +971,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final plan = (p['plan'] ?? 'free').toString().toUpperCase();
     final remaining = (p['requests_remaining'] ?? 0).toString();
     final limit = (p['daily_limit'] ?? 100).toString();
+    final installedCount = _modelManager.installed.length;
 
     return Drawer(
       backgroundColor: const Color(0xFF0E0E11),
@@ -992,6 +1029,29 @@ class _ChatScreenState extends State<ChatScreen> {
                         );
                       },
                     ),
+            ),
+            const Divider(color: Color(0xFF26262C), height: 1),
+            ListTile(
+              leading: const Icon(Icons.memory, color: Color(0xFF8A8A96)),
+              title: const Text('Modelos locales', style: TextStyle(color: Colors.white)),
+              subtitle: Text(
+                installedCount == 0
+                    ? 'Ninguno instalado'
+                    : '$installedCount instalado${installedCount == 1 ? '' : 's'}',
+                style: const TextStyle(color: Color(0xFF8A8A96), fontSize: 12),
+              ),
+              trailing: const Icon(Icons.chevron_right, color: Color(0xFF8A8A96)),
+              onTap: _openModelSelector,
+            ),
+            ListTile(
+              leading: const Icon(Icons.tune, color: Color(0xFF8A8A96)),
+              title: const Text('Modo de respuesta', style: TextStyle(color: Colors.white)),
+              subtitle: const Text(
+                'Automático · Local · Nube',
+                style: TextStyle(color: Color(0xFF8A8A96), fontSize: 12),
+              ),
+              trailing: const Icon(Icons.chevron_right, color: Color(0xFF8A8A96)),
+              onTap: _openBackendSettings,
             ),
             const Divider(color: Color(0xFF26262C), height: 1),
             Padding(
