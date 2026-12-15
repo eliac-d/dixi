@@ -24,7 +24,7 @@ static std::string jstring_to_string(JNIEnv * env, jstring s) {
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_orbit_assistant_actions_LlamaBridge_nativeLoadModel(
+Java_com_tuapp_asistente_actions_LlamaBridge_nativeLoadModel(
     JNIEnv * env, jobject /*thiz*/, jstring jpath, jint n_ctx, jint n_threads) {
 
     std::string path = jstring_to_string(env, jpath);
