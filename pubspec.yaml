@@ -1,5 +1,5 @@
 name: asistente
-description: Asistent e Orbit
+description: Asistente Orbit
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -17,6 +17,7 @@ dependencies:
   flutter_tts: ^3.8.5
   vosk_flutter_2: ^1.0.5
   path_provider: ^2.1.2
+  path: ^1.9.0
   archive: ^3.6.1
   url_launcher: ^6.2.4
   shared_preferences: ^2.2.2
