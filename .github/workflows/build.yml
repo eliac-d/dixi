@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   actions: write
 
 jobs:
@@ -56,14 +56,15 @@ jobs:
       - run: flutter pub run flutter_launcher_icons
       - run: flutter build apk --release
 
-      - name: Limpiar Artifacts anteriores
+      - name: Limpiar Releases anteriores
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "/repos/${{ github.repository }}/actions/artifacts" --paginate -q '.artifacts[].id' | xargs -r -I{} gh api -X DELETE "/repos/${{ github.repository }}/actions/artifacts/{}" || true
+          gh release list --limit 100 --json tagName -q '.[].tagName' | xargs -r -I{} gh release delete "{}" --yes --cleanup-tag || true
 
-      - uses: actions/upload-artifact@v4
+      - name: Publicar APK en Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: orbit-flutter-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-          retention-days: 1
+          tag_name: v1.0.${{ github.run_number }}
+          name: Orbit APK #${{ github.run_number }}
+          files: build/app/outputs/flutter-apk/app-release.apk
