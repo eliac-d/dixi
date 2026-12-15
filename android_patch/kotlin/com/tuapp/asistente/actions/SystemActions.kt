@@ -2,12 +2,18 @@ package com.tuapp.asistente.actions
 
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.provider.AlarmClock
 import android.provider.CalendarContract
+import android.provider.Settings
+import android.bluetooth.BluetoothAdapter
+import android.net.wifi.WifiManager
 import java.util.Locale
 
 object SystemActions {
@@ -86,6 +92,118 @@ object SystemActions {
             val builder = CalendarContract.CONTENT_URI.buildUpon().appendPath("time")
             val intent = Intent(Intent.ACTION_VIEW).setData(builder.build()).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun toggleWifi(context: Context, enabled: Boolean?): Boolean {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val intent = Intent(Settings.Panel.ACTION_WIFI).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+                true
+            } else {
+                val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                @Suppress("DEPRECATION")
+                wm.isWifiEnabled = enabled ?: !wm.isWifiEnabled
+                true
+            }
+        }.getOrDefault(false)
+    }
+
+    fun toggleBluetooth(context: Context, enabled: Boolean?): Boolean {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= 33) {
+                val intent = Intent(Settings.Panel.ACTION_BLUETOOTH).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+                true
+            } else {
+                val adapter = BluetoothAdapter.getDefaultAdapter()
+                if (adapter == null) return@runCatching false
+                @Suppress("DEPRECATION")
+                if (enabled == null) {
+                    if (adapter.isEnabled) adapter.disable() else adapter.enable()
+                } else if (enabled) adapter.enable() else adapter.disable()
+                true
+            }
+        }.getOrDefault(false)
+    }
+
+    fun toggleAirplane(context: Context, enabled: Boolean?): Boolean {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val intent = Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            } else {
+                val intent = Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    fun setBrightness(context: Context, direction: String?, level: Int?): Boolean {
+        return runCatching {
+            if (!Settings.System.canWrite(context)) {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                    Uri.parse("package:${context.packageName}")
+                ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                context.startActivity(intent)
+                return@runCatching true
+            }
+            val resolver = context.contentResolver
+            var current = Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+            val max = 255
+            val newVal = when (direction?.lowercase(Locale.getDefault())?.trim()) {
+                "up" -> (current + 30).coerceAtMost(max)
+                "down" -> (current - 30).coerceAtLeast(0)
+                else -> if (level != null) {
+                    ((level.coerceIn(0, 100) / 100.0) * max).toInt()
+                } else current
+            }
+            Settings.System.putInt(
+                resolver,
+                Settings.System.SCREEN_BRIGHTNESS_MODE,
+                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+            )
+            Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, newVal)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun getBattery(context: Context): String {
+        return runCatching {
+            val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+            val pct = if (level >= 0 && scale > 0) (level * 100 / scale) else {
+                val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+                bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            }
+            val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == BatteryManager.BATTERY_STATUS_FULL
+            "La batería está al $pct%${if (charging) " y se está cargando" else ""}."
+        }.getOrDefault("No pude leer la batería.")
+    }
+
+    fun takePhoto(context: Context, lens: String?, flash: Boolean?): Boolean {
+        return runCatching {
+            val intent = Intent(context, PhotoCaptureActivity::class.java).apply {
+                putExtra("lens", lens ?: "back")
+                putExtra("flash", flash ?: false)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
             context.startActivity(intent)
             true
