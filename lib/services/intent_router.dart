@@ -271,6 +271,15 @@ class IntentRouter {
     return s;
   }
 
+  static bool _hasTimeKeyword(String norm) {
+    final tokens = _tokens(norm);
+    const keys = {
+      'hora', 'horas', 'tiempo', 'fecha', 'dia', 'dias', 'mes', 'ano', 'anio',
+      'hoy', 'ahora', 'reloj', 'calendario', 'semana', 'manana'
+    };
+    return tokens.any((t) => keys.contains(t));
+  }
+
   static Future<String> process({
     required String userText,
     required List<ChatMsg> history,
@@ -298,7 +307,6 @@ class IntentRouter {
       final action = (intent['action'] ?? '').toString();
       final parser = intent['parser']?.toString();
       final match = JsonMap.from((intent['match'] as Map?) ?? {});
-      final minScore = (match['minScore'] as num?)?.toDouble() ?? 0.7;
 
       final sc = _scoreIntent(
         norm: norm,
@@ -370,6 +378,9 @@ class IntentRouter {
     final extractTarget = best.intent['extractTarget'] == true;
 
     if (action == 'localDateTime') {
+      if (!_hasTimeKeyword(norm)) {
+        return _fallbackChat(history, onStatus);
+      }
       onStatus((best.intent['status'] ?? 'Consultando...').toString());
       return _formatDateTime();
     }
@@ -442,7 +453,11 @@ class IntentRouter {
     } catch (e) {
       final msg = e.toString().replaceFirst('Exception: ', '').trim();
       final lower = msg.toLowerCase();
-      if (lower.contains('modelo local') || lower.contains('sin conexión')) {
+      if (lower.contains('modelo local') ||
+          lower.contains('sin conexión') ||
+          lower.contains('memoria') ||
+          lower.contains('tiempo') ||
+          lower.contains('tardó')) {
         return msg;
       }
       return 'No tengo conexión ahora mismo y no reconocí esa orden.';
