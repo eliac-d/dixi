@@ -307,7 +307,7 @@
     {
       "id": "local_datetime",
       "action": "localDateTime",
-      "match": { "verbs": ["ask"], "objects": ["time"], "minScore": 0.6 },
+      "match": { "verbs": ["ask"], "objects": ["time"], "minScore": 1.0 },
       "status": "Consultando reloj local...",
       "success": "{target}",
       "error": "No pude leer la fecha local."
@@ -483,7 +483,7 @@
     {
       "id": "battery_status",
       "action": "getBattery",
-      "match": { "verbs": ["ask"], "objects": ["battery"], "minScore": 0.6 },
+      "match": { "verbs": ["ask"], "objects": ["battery"], "minScore": 1.0 },
       "status": "Consultando batería...",
       "success": "{target}",
       "error": "No pude leer la batería."
