@@ -14,4 +14,4 @@ target_link_libraries(orbit_llama llama log)
 
 target_include_directories(orbit_llama PRIVATE ${LLAMA_DIR}/include ${LLAMA_DIR}/ggml/include)
 
-target_compile_options(orbit_llama PRIVATE -Wl,-z,max-page-size=16384)
+target_link_options(orbit_llama PRIVATE -Wl,-z,max-page-size=16384)
