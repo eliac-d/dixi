@@ -51,7 +51,8 @@ Java_com_tuapp_asistente_actions_LlamaBridge_nativeLoadModel(
     }
 
     llama_model_params mparams = llama_model_default_params();
-    mparams.use_mmap = true;
+    // use_mmap ya no existe; load_mode por defecto es LLAMA_LOAD_MODE_AUTO
+    // que activa mmap automáticamente cuando es posible.
 
     llama_model * model = llama_model_load_from_file(path.c_str(), mparams);
     if (!model) {
@@ -116,11 +117,26 @@ Java_com_tuapp_asistente_actions_LlamaBridge_nativeGenerate(
         }
     }
 
-    llama_batch batch = llama_batch_get_one(tokens.data(), (int32_t) tokens.size());
-    if (llama_decode(session->ctx, batch) != 0) {
+    // Nuevo batch extendido
+    llama_batch_ext * batch = llama_batch_ext_init(session->ctx);
+    if (!batch) {
         env->CallVoidMethod(thiz, midDone);
         return;
     }
+
+    for (size_t i = 0; i < tokens.size(); ++i) {
+        int32_t idx = llama_batch_ext_add_token(batch, 0, tokens[i]);
+        if (idx < 0) continue;
+        llama_pos pos = (llama_pos) i;
+        llama_batch_ext_set_pos(batch, idx, &pos);
+    }
+
+    if (llama_process(session->ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
+        llama_batch_ext_free(batch);
+        env->CallVoidMethod(thiz, midDone);
+        return;
+    }
+    llama_batch_ext_free(batch);
 
     auto * smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
     llama_sampler_chain_add(smpl, llama_sampler_init_top_k(40));
@@ -129,6 +145,7 @@ Java_com_tuapp_asistente_actions_LlamaBridge_nativeGenerate(
     llama_sampler_chain_add(smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     std::string utf8buf;
+    llama_pos next_pos = (llama_pos) tokens.size();
 
     for (int i = 0; i < max_tokens && !g_stop.load(); ++i) {
         llama_token id = llama_sampler_sample(smpl, session->ctx, -1);
@@ -148,8 +165,19 @@ Java_com_tuapp_asistente_actions_LlamaBridge_nativeGenerate(
             }
         }
 
-        llama_batch b = llama_batch_get_one(&id, 1);
-        if (llama_decode(session->ctx, b) != 0) break;
+        // Batch extendido para el token generado
+        llama_batch_ext * b = llama_batch_ext_init(session->ctx);
+        if (!b) break;
+        int32_t idx = llama_batch_ext_add_token(b, 0, id);
+        if (idx >= 0) {
+            llama_pos pos = next_pos++;
+            llama_batch_ext_set_pos(b, idx, &pos);
+            if (llama_process(session->ctx, LLAMA_PROCESS_TYPE_DECODE, b) != 0) {
+                llama_batch_ext_free(b);
+                break;
+            }
+        }
+        llama_batch_ext_free(b);
     }
 
     if (!utf8buf.empty() && is_complete_utf8(utf8buf)) {
