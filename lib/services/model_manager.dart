@@ -122,7 +122,7 @@ class ModelManager {
   Stream<DownloadEvent> get downloadEvents => _downloadController.stream;
 
   Future<void> init({String? catalogUrl}) async {
-    final info = await _channelHardware.invokeMethod<Map>('getInfo');
+    final info = await _channelHardware.invokeMethod('getInfo');
     if (info != null) {
       ramTotalMb = (info['ramTotalMb'] as num?)?.toInt() ?? 0;
       storageFreeGb = ((info['storageFreeGb'] as num?) ?? 0).round();
@@ -150,7 +150,39 @@ class ModelManager {
       await fetchCatalog(catalogUrl ?? _catalogUrl);
     } catch (_) {}
 
+    await syncDownloads();
     await _cleanOrphanInstalled();
+  }
+
+  Future<void> syncDownloads() async {
+    try {
+      final list = await _channelDownload.invokeMethod<List>('activeDownloads');
+      if (list != null) {
+        for (final item in list) {
+          if (item is Map) {
+            final ev = DownloadEvent.fromMap(item);
+            _downloadController.add(ev);
+            if (ev.status == 'complete') {
+              installed.add(ev.modelId);
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    if (modelsDir.isNotEmpty && catalog.isNotEmpty) {
+      for (final m in catalog) {
+        final f = File('$modelsDir/${m.filename}');
+        final part = File('$modelsDir/${m.filename}.part');
+        if (await f.exists() && !await part.exists()) {
+          final len = await f.length();
+          if (len > 0 && (m.fileSizeBytes <= 0 || len == m.fileSizeBytes)) {
+            installed.add(m.id);
+          }
+        }
+      }
+    }
+    await _persistInstalled();
   }
 
   Future<void> fetchCatalog(String url) async {
@@ -161,7 +193,7 @@ class ModelManager {
       throw Exception('Catálogo HTTP ${res.statusCode}');
     }
     final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-    final list = (data['models'] as List).cast<Map<String, dynamic>>();
+    final list = (data['models'] as List).cast>();
     catalog = list.map(ModelInfo.fromJson).toList();
     _catalogUrl = url;
   }
@@ -289,7 +321,7 @@ class ModelManager {
   Future<bool> loadActiveModel({int nCtx = 1024}) async {
     final path = await activeModelPath();
     if (path == null) return false;
-    final cores = Platform.numberOfProcessors.clamp(2, 3);
+    final cores = Platform.numberOfProcessors.clamp(1, 2);
     final ok = await _channelLlm.invokeMethod<bool>('loadModel', {
       'path': path,
       'nCtx': nCtx,
