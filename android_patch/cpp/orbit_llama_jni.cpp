@@ -27,6 +27,21 @@ static std::string jstring_to_string(JNIEnv * env, jstring s) {
     return out;
 }
 
+static jstring utf8_to_jstring(JNIEnv * env, const std::string & s) {
+    if (s.empty()) return env->NewStringUTF("");
+    jbyteArray bytes = env->NewByteArray((jsize) s.size());
+    if (!bytes) return nullptr;
+    env->SetByteArrayRegion(bytes, 0, (jsize) s.size(), reinterpret_cast<const jbyte *>(s.data()));
+    jclass strClass = env->FindClass("java/lang/String");
+    jmethodID ctor = env->GetMethodID(strClass, "<init>", "([BLjava/lang/String;)V");
+    jstring charset = env->NewStringUTF("UTF-8");
+    jstring result = (jstring) env->NewObject(strClass, ctor, bytes, charset);
+    env->DeleteLocalRef(bytes);
+    env->DeleteLocalRef(charset);
+    env->DeleteLocalRef(strClass);
+    return result;
+}
+
 static bool is_complete_utf8(const std::string & s) {
     if (s.empty()) return true;
     size_t i = s.size();
@@ -74,10 +89,7 @@ Java_com_tuapp_asistente_actions_LlamaBridge_nativeLoadModel(
 
         cparams.type_k = GGML_TYPE_Q8_0;
         cparams.type_v = GGML_TYPE_F16;
-
-        #ifdef LLAMA_FLASH_ATTN
-        cparams.flash_attn = false;
-        #endif
+        cparams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
 
         llama_context * ctx = llama_init_from_model(model, cparams);
         if (!ctx) {
@@ -98,7 +110,6 @@ Java_com_tuapp_asistente_actions_LlamaBridge_nativeLoadModel(
         return 0;
     }
 }
-
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_tuapp_asistente_actions_LlamaBridge_nativeGenerate(
@@ -129,22 +140,28 @@ Java_com_tuapp_asistente_actions_LlamaBridge_nativeGenerate(
             return;
         }
 
+        llama_memory_clear(llama_get_memory(session->ctx), true);
+
         const llama_vocab * vocab = session->vocab;
 
         int n_prompt = -llama_tokenize(vocab, prompt.c_str(), (int32_t) prompt.size(), nullptr, 0, true, true);
         if (n_prompt <= 0) {
-            jstring js = env->NewStringUTF("Prompt vacío o inválido");
-            env->CallVoidMethod(thiz, midError, js);
-            env->DeleteLocalRef(js);
+            jstring js = utf8_to_jstring(env, "Prompt vacío o inválido");
+            if (js) {
+                env->CallVoidMethod(thiz, midError, js);
+                env->DeleteLocalRef(js);
+            }
             finish();
             return;
         }
 
         std::vector<llama_token> tokens(n_prompt);
         if (llama_tokenize(vocab, prompt.c_str(), (int32_t) prompt.size(), tokens.data(), (int32_t) tokens.size(), true, true) < 0) {
-            jstring js = env->NewStringUTF("Error tokenizando prompt");
-            env->CallVoidMethod(thiz, midError, js);
-            env->DeleteLocalRef(js);
+            jstring js = utf8_to_jstring(env, "Error tokenizando prompt");
+            if (js) {
+                env->CallVoidMethod(thiz, midError, js);
+                env->DeleteLocalRef(js);
+            }
             finish();
             return;
         }
@@ -161,25 +178,34 @@ Java_com_tuapp_asistente_actions_LlamaBridge_nativeGenerate(
 
         llama_batch_ext * batch = llama_batch_ext_init(session->ctx);
         if (!batch) {
-            jstring js = env->NewStringUTF("No se pudo inicializar batch");
-            env->CallVoidMethod(thiz, midError, js);
-            env->DeleteLocalRef(js);
+            jstring js = utf8_to_jstring(env, "No se pudo inicializar batch");
+            if (js) {
+                env->CallVoidMethod(thiz, midError, js);
+                env->DeleteLocalRef(js);
+            }
             finish();
             return;
         }
 
+        int32_t last_idx = -1;
         for (int i = 0; i < tokens_size; ++i) {
             int32_t idx = llama_batch_ext_add_token(batch, 0, tokens[i]);
             if (idx < 0) continue;
             llama_pos pos = (llama_pos) i;
             llama_batch_ext_set_pos(batch, idx, &pos);
+            last_idx = idx;
+        }
+        if (last_idx >= 0) {
+            llama_batch_ext_set_output_logits(batch, last_idx, true);
         }
 
         if (llama_process(session->ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
             llama_batch_ext_free(batch);
-            jstring js = env->NewStringUTF("Error procesando prompt");
-            env->CallVoidMethod(thiz, midError, js);
-            env->DeleteLocalRef(js);
+            jstring js = utf8_to_jstring(env, "Error procesando prompt");
+            if (js) {
+                env->CallVoidMethod(thiz, midError, js);
+                env->DeleteLocalRef(js);
+            }
             finish();
             return;
         }
@@ -203,7 +229,7 @@ Java_com_tuapp_asistente_actions_LlamaBridge_nativeGenerate(
             if (n > 0) {
                 utf8buf.append(piece, n);
                 if (is_complete_utf8(utf8buf)) {
-                    jstring js = env->NewStringUTF(utf8buf.c_str());
+                    jstring js = utf8_to_jstring(env, utf8buf);
                     if (js) {
                         env->CallVoidMethod(thiz, midToken, js);
                         env->DeleteLocalRef(js);
@@ -218,6 +244,7 @@ Java_com_tuapp_asistente_actions_LlamaBridge_nativeGenerate(
             if (idx >= 0) {
                 llama_pos pos = next_pos++;
                 llama_batch_ext_set_pos(b, idx, &pos);
+                llama_batch_ext_set_output_logits(b, idx, true);
                 if (llama_process(session->ctx, LLAMA_PROCESS_TYPE_DECODE, b) != 0) {
                     llama_batch_ext_free(b);
                     break;
@@ -227,7 +254,7 @@ Java_com_tuapp_asistente_actions_LlamaBridge_nativeGenerate(
         }
 
         if (!utf8buf.empty() && is_complete_utf8(utf8buf)) {
-            jstring js = env->NewStringUTF(utf8buf.c_str());
+            jstring js = utf8_to_jstring(env, utf8buf);
             if (js) {
                 env->CallVoidMethod(thiz, midToken, js);
                 env->DeleteLocalRef(js);
@@ -237,14 +264,18 @@ Java_com_tuapp_asistente_actions_LlamaBridge_nativeGenerate(
         llama_sampler_free(smpl);
         finish();
     } catch (const std::exception & e) {
-        jstring js = env->NewStringUTF(e.what());
-        env->CallVoidMethod(thiz, midError, js);
-        env->DeleteLocalRef(js);
+        jstring js = utf8_to_jstring(env, e.what());
+        if (js) {
+            env->CallVoidMethod(thiz, midError, js);
+            env->DeleteLocalRef(js);
+        }
         finish();
     } catch (...) {
-        jstring js = env->NewStringUTF("Memoria insuficiente en el modelo local");
-        env->CallVoidMethod(thiz, midError, js);
-        env->DeleteLocalRef(js);
+        jstring js = utf8_to_jstring(env, "Memoria insuficiente en el modelo local");
+        if (js) {
+            env->CallVoidMethod(thiz, midError, js);
+            env->DeleteLocalRef(js);
+        }
         finish();
     }
 }
