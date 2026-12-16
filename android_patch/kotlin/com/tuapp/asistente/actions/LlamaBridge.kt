@@ -63,8 +63,8 @@ class LlamaBridge : MethodChannel.MethodCallHandler, EventChannel.StreamHandler 
             "loadedPath" -> result.success(loadedPath)
             "loadModel" -> {
                 val path = call.argument<String>("path") ?: ""
-                val nCtx = call.argument<Int>("nCtx") ?: 4096
-                val nThreads = call.argument<Int>("nThreads") ?: 4
+                val nCtx = (call.argument<Int>("nCtx") ?: 1024).coerceIn(512, 2048)
+                val nThreads = (call.argument<Int>("nThreads") ?: 2).coerceIn(1, 4)
                 if (path.isEmpty()) {
                     result.error("BAD_ARGS", "path vacío", null)
                     return
@@ -72,6 +72,7 @@ class LlamaBridge : MethodChannel.MethodCallHandler, EventChannel.StreamHandler 
                 executor.execute {
                     try {
                         if (ctxPtr != 0L) {
+                            nativeStop(ctxPtr)
                             nativeFree(ctxPtr)
                             ctxPtr = 0L
                             loadedPath = null
@@ -85,7 +86,7 @@ class LlamaBridge : MethodChannel.MethodCallHandler, EventChannel.StreamHandler 
                             handler.post { result.success(true) }
                         }
                     } catch (e: Throwable) {
-                        handler.post { result.error("LOAD_EXCEPTION", e.message, null) }
+                        handler.post { result.error("LOAD_EXCEPTION", e.message ?: "Error cargando modelo", null) }
                     }
                 }
             }
@@ -95,15 +96,16 @@ class LlamaBridge : MethodChannel.MethodCallHandler, EventChannel.StreamHandler 
                     return
                 }
                 val prompt = call.argument<String>("prompt") ?: ""
-                val maxTokens = call.argument<Int>("maxTokens") ?: 256
+                val maxTokens = (call.argument<Int>("maxTokens") ?: 128).coerceIn(1, 256)
                 val temperature = call.argument<Double>("temperature")?.toFloat() ?: 0.7f
                 val topP = call.argument<Double>("topP")?.toFloat() ?: 0.9f
+                nativeStop(ctxPtr)
                 result.success(true)
                 executor.execute {
                     try {
                         nativeGenerate(ctxPtr, prompt, maxTokens, temperature, topP)
                     } catch (e: Throwable) {
-                        onNativeError(e.message ?: "Error generando")
+                        onNativeError(e.message ?: "Memoria insuficiente en el modelo local")
                     }
                 }
             }
@@ -113,10 +115,14 @@ class LlamaBridge : MethodChannel.MethodCallHandler, EventChannel.StreamHandler 
             }
             "unload" -> {
                 executor.execute {
-                    if (ctxPtr != 0L) {
-                        nativeFree(ctxPtr)
-                        ctxPtr = 0L
-                        loadedPath = null
+                    try {
+                        if (ctxPtr != 0L) {
+                            nativeStop(ctxPtr)
+                            nativeFree(ctxPtr)
+                            ctxPtr = 0L
+                            loadedPath = null
+                        }
+                    } catch (_: Throwable) {
                     }
                     handler.post { result.success(true) }
                 }
