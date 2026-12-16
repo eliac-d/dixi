@@ -89,6 +89,8 @@ class ApiService {
   static const EventChannel _llmEvents = EventChannel('orbit/llm_events');
 
   static String? _loadedLocalModelPath;
+  static bool _localBusy = false;
+  static Timer? _idleUnloadTimer;
   static final Map<String, List<int>> _ttsCache = {};
   static List<TtsVoice>? _localVoicesCache;
 
@@ -162,6 +164,22 @@ class ApiService {
     return null;
   }
 
+  static void _scheduleIdleUnload() {
+    _idleUnloadTimer?.cancel();
+    _idleUnloadTimer = Timer(const Duration(seconds: 90), () {
+      unloadLocalModel();
+    });
+  }
+
+  static Future<void> unloadLocalModel() async {
+    _idleUnloadTimer?.cancel();
+    _idleUnloadTimer = null;
+    try {
+      await _llmChannel.invokeMethod('unload');
+    } catch (_) {}
+    _loadedLocalModelPath = null;
+  }
+
   static Future<void> _ensureLocalModelLoaded(String path) async {
     if (_loadedLocalModelPath == path) return;
 
@@ -174,11 +192,12 @@ class ApiService {
     } catch (_) {}
 
     final hw = await _getHardwareInfo();
-    final threads = (hw['cpuCores'] as num?)?.toInt() ?? 4;
+    final cores = (hw['cpuCores'] as num?)?.toInt() ?? 4;
+    final threads = cores.clamp(2, 3);
 
     final ok = await _llmChannel.invokeMethod<bool>('loadModel', {
       'path': path,
-      'nCtx': 4096,
+      'nCtx': 1024,
       'nThreads': threads,
     });
 
@@ -212,68 +231,91 @@ class ApiService {
   }
 
   static Future<String?> _tryLocalChat(List messages) async {
+    if (_localBusy) {
+      throw Exception('El modelo local aún está respondiendo. Espera un momento.');
+    }
+
     final path = await _getActiveModelPath();
     if (path == null) return null;
 
-    await _ensureLocalModelLoaded(path);
+    _idleUnloadTimer?.cancel();
+    _localBusy = true;
 
-    final prompt = _buildLocalPrompt(messages);
-    final completer = Completer<String>();
-    final buffer = StringBuffer();
-    StreamSubscription? sub;
-    Timer? timeout;
+    try {
+      await _ensureLocalModelLoaded(path);
 
-    sub = _llmEvents.receiveBroadcastStream().listen(
-      (event) {
-        if (event is! Map) return;
-        final type = event['type']?.toString();
-        if (type == 'token') {
-          buffer.write((event['text'] ?? '').toString());
-        } else if (type == 'done') {
-          if (!completer.isCompleted) {
-            completer.complete(buffer.toString());
+      final prompt = _buildLocalPrompt(messages);
+      final completer = Completer<String>();
+      final buffer = StringBuffer();
+      StreamSubscription? sub;
+      Timer? timeout;
+
+      sub = _llmEvents.receiveBroadcastStream().listen(
+        (event) {
+          if (event is! Map) return;
+          final type = event['type']?.toString();
+          if (type == 'token') {
+            buffer.write((event['text'] ?? '').toString());
+          } else if (type == 'done') {
+            if (!completer.isCompleted) {
+              completer.complete(buffer.toString());
+            }
+          } else if (type == 'error') {
+            if (!completer.isCompleted) {
+              completer.completeError(
+                Exception(
+                  (event['error'] ?? 'Error en el modelo local').toString(),
+                ),
+              );
+            }
           }
-        } else if (type == 'error') {
-          if (!completer.isCompleted) {
-            completer.completeError(
-              Exception(
-                (event['error'] ?? 'Error en el modelo local').toString(),
-              ),
-            );
-          }
+        },
+        onError: (e) {
+          if (!completer.isCompleted) completer.completeError(e);
+        },
+      );
+
+      timeout = Timer(const Duration(seconds: 60), () async {
+        if (!completer.isCompleted) {
+          try {
+            await _llmChannel.invokeMethod('stop');
+          } catch (_) {}
+          completer.completeError(
+            Exception(
+              'El modelo local tardó demasiado y se detuvo para liberar memoria.',
+            ),
+          );
         }
-      },
-      onError: (e) {
-        if (!completer.isCompleted) completer.completeError(e);
-      },
-    );
-
-    timeout = Timer(const Duration(seconds: 180), () {
-      if (!completer.isCompleted) {
-        completer.completeError(
-          Exception('Tiempo de espera agotado en el modelo local'),
-        );
-      }
-    });
-
-    try {
-      await _llmChannel.invokeMethod('generate', {
-        'prompt': prompt,
-        'maxTokens': 256,
-        'temperature': 0.7,
-        'topP': 0.9,
       });
-    } catch (e) {
-      if (!completer.isCompleted) completer.completeError(e);
-    }
 
-    try {
-      final result = await completer.future;
-      final cleaned = result.trim();
-      return cleaned.isEmpty ? null : cleaned;
+      try {
+        await _llmChannel.invokeMethod('generate', {
+          'prompt': prompt,
+          'maxTokens': 128,
+          'temperature': 0.7,
+          'topP': 0.9,
+        });
+      } catch (e) {
+        if (!completer.isCompleted) completer.completeError(e);
+      }
+
+      try {
+        final result = await completer.future;
+        final cleaned = result.trim();
+        return cleaned.isEmpty ? null : cleaned;
+      } finally {
+        timeout.cancel();
+        await sub.cancel();
+      }
+    } catch (e) {
+      try {
+        await _llmChannel.invokeMethod('stop');
+      } catch (_) {}
+      await unloadLocalModel();
+      throw Exception(e.toString().replaceFirst('Exception: ', '').trim());
     } finally {
-      timeout.cancel();
-      await sub?.cancel();
+      _localBusy = false;
+      _scheduleIdleUnload();
     }
   }
 
@@ -297,13 +339,22 @@ class ApiService {
     }
 
     if (backendPref == 'cloud' || online) {
+      if (_loadedLocalModelPath != null) {
+        unawaited(unloadLocalModel());
+      }
       try {
         return await _sendChatCloud(messages);
       } catch (e) {
         if (backendPref == 'cloud') rethrow;
         if (hasLocal) {
-          final local = await _tryLocalChat(messages);
-          if (local != null) return local;
+          try {
+            final local = await _tryLocalChat(messages);
+            if (local != null) return local;
+          } catch (localErr) {
+            throw Exception(
+              'No se pudo responder en la nube ni en local: $localErr',
+            );
+          }
         }
         rethrow;
       }
