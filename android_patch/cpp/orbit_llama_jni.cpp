@@ -71,8 +71,13 @@ Java_com_tuapp_asistente_actions_LlamaBridge_nativeLoadModel(
         cparams.n_ubatch = 256;
         cparams.n_threads = (int32_t) safe_threads;
         cparams.n_threads_batch = (int32_t) safe_threads;
+
         cparams.type_k = GGML_TYPE_Q8_0;
-        cparams.type_v = GGML_TYPE_Q8_0;
+        cparams.type_v = GGML_TYPE_F16;
+
+        #ifdef LLAMA_FLASH_ATTN
+        cparams.flash_attn = false;
+        #endif
 
         llama_context * ctx = llama_init_from_model(model, cparams);
         if (!ctx) {
@@ -93,6 +98,7 @@ Java_com_tuapp_asistente_actions_LlamaBridge_nativeLoadModel(
         return 0;
     }
 }
+
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_tuapp_asistente_actions_LlamaBridge_nativeGenerate(
