@@ -118,16 +118,16 @@ object ModelDownloader : EventChannel.StreamHandler {
                 try {
                     if (cursor.moveToFirst()) {
                         val received = cursor.getLong(
-                            cursor.getColumnIndexOrThrow("bytes_so_far")
+                            cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
                         )
                         val total = cursor.getLong(
-                            cursor.getColumnIndexOrThrow("total_bytes")
+                            cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_BYTES)
                         ).let { if (it > 0) it else expectedBytes }
                         val status = cursor.getInt(
-                            cursor.getColumnIndexOrThrow("status")
+                            cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
                         )
                         val reason = cursor.getInt(
-                            cursor.getColumnIndexOrThrow("reason")
+                            cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)
                         )
 
                         val progress = if (total > 0) received.toDouble() / total.toDouble() else 0.0
