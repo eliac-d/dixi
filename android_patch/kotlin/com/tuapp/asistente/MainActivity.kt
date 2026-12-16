@@ -47,6 +47,9 @@ class MainActivity : FlutterActivity() {
                     ModelDownloader.cancel(this, id)
                     result.success(true)
                 }
+                "activeDownloads" -> {
+                    result.success(ModelDownloader.getStates())
+                }
                 "deleteFile" -> {
                     val filename = call.argument<String>("filename").orEmpty()
                     result.success(ModelDownloader.deleteFile(this, filename))
