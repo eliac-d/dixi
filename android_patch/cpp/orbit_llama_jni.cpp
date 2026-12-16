@@ -212,6 +212,7 @@ Java_com_tuapp_asistente_actions_LlamaBridge_nativeGenerate(
         llama_batch_ext_free(batch);
 
         auto * smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
+        llama_sampler_chain_add(smpl, llama_sampler_init_penalties(64, 1.15f, 0.0f, 0.0f));
         llama_sampler_chain_add(smpl, llama_sampler_init_top_k(40));
         llama_sampler_chain_add(smpl, llama_sampler_init_top_p(top_p, 1));
         llama_sampler_chain_add(smpl, llama_sampler_init_temp(temperature));
