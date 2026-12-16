@@ -160,7 +160,7 @@ class ModelManager {
     if (res.statusCode != 200) {
       throw Exception('Catálogo HTTP ${res.statusCode}');
     }
-    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
     final list = (data['models'] as List).cast<Map<String, dynamic>>();
     catalog = list.map(ModelInfo.fromJson).toList();
     _catalogUrl = url;
@@ -229,6 +229,9 @@ class ModelManager {
 
     if (activeId == m.id) {
       activeId = null;
+      try {
+        await _channelLlm.invokeMethod('unload');
+      } catch (_) {}
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_prefActive);
       await prefs.remove(_prefActivePath);
@@ -238,6 +241,11 @@ class ModelManager {
 
   Future<void> setActive(String id, {bool loadNow = true}) async {
     if (!installed.contains(id)) return;
+    if (activeId != null && activeId != id) {
+      try {
+        await _channelLlm.invokeMethod('unload');
+      } catch (_) {}
+    }
     activeId = id;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefActive, id);
@@ -278,10 +286,10 @@ class ModelManager {
     return null;
   }
 
-  Future<bool> loadActiveModel({int nCtx = 4096}) async {
+  Future<bool> loadActiveModel({int nCtx = 1024}) async {
     final path = await activeModelPath();
     if (path == null) return false;
-    final cores = Platform.numberOfProcessors.clamp(2, 6);
+    final cores = Platform.numberOfProcessors.clamp(2, 3);
     final ok = await _channelLlm.invokeMethod<bool>('loadModel', {
       'path': path,
       'nCtx': nCtx,
