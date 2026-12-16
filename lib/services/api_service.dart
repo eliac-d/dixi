@@ -133,9 +133,9 @@ class ApiService {
     return '';
   }
 
-  static Future<Map<String, dynamic>> _getHardwareInfo() async {
+  static Future> _getHardwareInfo() async {
     try {
-      final info = await _hardwareChannel.invokeMethod<Map>('getInfo');
+      final info = await _hardwareChannel.invokeMethod('getInfo');
       return Map<String, dynamic>.from(info ?? {});
     } catch (_) {
       return {};
@@ -193,7 +193,7 @@ class ApiService {
 
     final hw = await _getHardwareInfo();
     final cores = (hw['cpuCores'] as num?)?.toInt() ?? 4;
-    final threads = cores.clamp(2, 3);
+    final threads = cores.clamp(1, 2);
 
     final ok = await _llmChannel.invokeMethod<bool>('loadModel', {
       'path': path,
@@ -207,27 +207,83 @@ class ApiService {
     _loadedLocalModelPath = path;
   }
 
-  static String _buildLocalPrompt(List messages) {
-    final sb = StringBuffer();
-    sb.writeln(
-      'Sistema: Eres Orbit, un asistente útil, directo y breve. Responde en español.',
-    );
+  static String _buildLocalPrompt(List messages, String modelPath) {
+    const sysPrompt =
+        'Eres Orbit, un asistente personal amable, claro y directo. Responde siempre en español de forma natural y breve.';
+    final lower = modelPath.toLowerCase();
+    final isLlama = lower.contains('llama');
+    final isGemma = lower.contains('gemma');
+
+    final clean = >[];
     for (final m in messages) {
       if (m is Map) {
         final role = (m['role'] ?? 'user').toString().toLowerCase();
         final content = (m['content'] ?? '').toString().trim();
-        if (content.isEmpty) continue;
-        if (role == 'assistant') {
-          sb.writeln('Asistente: $content');
-        } else if (role == 'system') {
-          sb.writeln('Sistema: $content');
-        } else {
-          sb.writeln('Usuario: $content');
-        }
+        if (content.isEmpty || role == 'system') continue;
+        clean.add({
+          'role': role == 'assistant' ? 'assistant' : 'user',
+          'content': content,
+        });
       }
     }
-    sb.writeln('Asistente:');
+
+    final recent =
+        clean.length > 4 ? clean.sublist(clean.length - 4) : clean;
+    final sb = StringBuffer();
+
+    if (isLlama) {
+      sb.write('<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\n');
+      sb.write(sysPrompt);
+      sb.write('<|eot_id|>');
+      for (final m in recent) {
+        sb.write('<|start_header_id|>${m['role']}<|end_header_id|>\n\n');
+        sb.write(m['content']);
+        sb.write('<|eot_id|>');
+      }
+      sb.write('<|start_header_id|>assistant<|end_header_id|>\n\n');
+      return sb.toString();
+    }
+
+    if (isGemma) {
+      bool addedSys = false;
+      for (final m in recent) {
+        final role = m['role'] == 'assistant' ? 'model' : 'user';
+        sb.write('<start_of_turn>$role\n');
+        if (!addedSys && role == 'user') {
+          sb.write('$sysPrompt\n\n');
+          addedSys = true;
+        }
+        sb.write(m['content']);
+        sb.write('<end_of_turn>\n');
+      }
+      sb.write('<start_of_turn>model\n');
+      return sb.toString();
+    }
+
+    sb.write('<|im_start|>system\n$sysPrompt<|im_end|>\n');
+    for (final m in recent) {
+      sb.write('<|im_start|>${m['role']}\n${m['content']}<|im_end|>\n');
+    }
+    sb.write('<|im_start|>assistant\n');
     return sb.toString();
+  }
+
+  static String _cleanLocalReply(String raw) {
+    var out = raw;
+    for (final stop in [
+      '<|im_end|>',
+      '<|endoftext|>',
+      '<|eot_id|>',
+      '<end_of_turn>',
+      '\nUsuario:',
+      '\nAsistente:',
+    ]) {
+      final idx = out.indexOf(stop);
+      if (idx != -1) {
+        out = out.substring(0, idx);
+      }
+    }
+    return out.trim();
   }
 
   static Future<String?> _tryLocalChat(List messages) async {
@@ -244,7 +300,7 @@ class ApiService {
     try {
       await _ensureLocalModelLoaded(path);
 
-      final prompt = _buildLocalPrompt(messages);
+      final prompt = _buildLocalPrompt(messages, path);
       final completer = Completer<String>();
       final buffer = StringBuffer();
       StreamSubscription? sub;
@@ -291,8 +347,8 @@ class ApiService {
       try {
         await _llmChannel.invokeMethod('generate', {
           'prompt': prompt,
-          'maxTokens': 128,
-          'temperature': 0.7,
+          'maxTokens': 160,
+          'temperature': 0.45,
           'topP': 0.9,
         });
       } catch (e) {
@@ -301,7 +357,7 @@ class ApiService {
 
       try {
         final result = await completer.future;
-        final cleaned = result.trim();
+        final cleaned = _cleanLocalReply(result);
         return cleaned.isEmpty ? null : cleaned;
       } finally {
         timeout.cancel();
