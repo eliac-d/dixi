@@ -133,10 +133,10 @@ class ApiService {
     return '';
   }
 
-  static Future> _getHardwareInfo() async {
+  static Future<ApiMap> _getHardwareInfo() async {
     try {
       final info = await _hardwareChannel.invokeMethod('getInfo');
-      return Map<String, dynamic>.from(info ?? {});
+      return ApiMap.from(info ?? {});
     } catch (_) {
       return {};
     }
@@ -214,7 +214,7 @@ class ApiService {
     final isLlama = lower.contains('llama');
     final isGemma = lower.contains('gemma');
 
-    final clean = >[];
+    final clean = <ApiMap>[];
     for (final m in messages) {
       if (m is Map) {
         final role = (m['role'] ?? 'user').toString().toLowerCase();
