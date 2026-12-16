@@ -34,7 +34,7 @@ object ModelDownloader : EventChannel.StreamHandler {
         return states.values.count { it["status"] == "downloading" }
     }
 
-    fun getStates(): List> {
+    fun getStates(): List<Any> {
         return states.values.toList()
     }
 
