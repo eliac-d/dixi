@@ -193,8 +193,11 @@ class ModelManager {
       throw Exception('Catálogo HTTP ${res.statusCode}');
     }
     final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-    final list = (data['models'] as List).cast>();
-    catalog = list.map(ModelInfo.fromJson).toList();
+    final rawList = data['models'] as List;
+    catalog = [
+      for (final item in rawList)
+        if (item is Map) ModelInfo.fromJson(Map<String, dynamic>.from(item)),
+    ];
     _catalogUrl = url;
   }
 
