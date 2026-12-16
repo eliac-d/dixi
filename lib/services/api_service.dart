@@ -209,7 +209,7 @@ class ApiService {
 
   static String _buildLocalPrompt(List messages, String modelPath) {
     const sysPrompt =
-        'Eres Orbit, un asistente personal amable, claro y directo. Responde siempre en español de forma natural y breve.';
+        'Tu nombre es Orbit. fuiste credo y desarrollado por Dix AI. eres un asistente personal amable, claro y directo. Responde siempre en español de forma natural y breve.';
     final lower = modelPath.toLowerCase();
     final isLlama = lower.contains('llama');
     final isGemma = lower.contains('gemma');
