@@ -135,7 +135,10 @@ class IntentRouter {
       if (v.contains(' ')) {
         if (norm.contains(v)) return true;
       } else {
-        if (tokens.any((t) => t.startsWith(v))) return true;
+        for (final t in tokens) {
+          if (t.endsWith('s') && !v.endsWith('s')) continue;
+          if (t == v || t.startsWith(v)) return true;
+        }
       }
     }
     return false;
@@ -175,10 +178,10 @@ class IntentRouter {
     } else {
       if (verbOk && objectOk) {
         score = 1.0;
-      } else if (verbOk) {
-        score = 0.6;
-      } else if (objectOk) {
+      } else if (!verbOk && objectOk) {
         score = 0.4;
+      } else {
+        score = 0;
       }
     }
     return (score: score, verb: verbOk, object: objectOk);
@@ -359,9 +362,6 @@ class IntentRouter {
 
     final minScore = ((best.intent['match'] as Map?)?['minScore'] as num?)?.toDouble() ?? 0.7;
     if (best.score < minScore) {
-      if (best.verb && !best.object && best.objects.isNotEmpty) {
-        return '¿Qué quieres que haga exactamente?';
-      }
       return _fallbackChat(history, onStatus);
     }
 
@@ -398,6 +398,11 @@ class IntentRouter {
     }
 
     if (action == 'dialPhoneDirect') {
+      final lowerTarget = target.toLowerCase();
+      const q = ['como', 'que', 'cual', 'cuando', 'donde', 'quien', 'cuanto'];
+      if (q.any((w) => lowerTarget == w || lowerTarget.startsWith('$w '))) {
+        return _fallbackChat(history, onStatus);
+      }
       final okPhone = await PermissionService.ensureCallPhone();
       if (!okPhone) return 'Necesito permiso de teléfono para llamar.';
       final isDigits = RegExp(r'^[0-9+\s-]{5,}$').hasMatch(target);
