@@ -55,7 +55,6 @@ Java_com_tuapp_asistente_actions_LlamaBridge_nativeLoadModel(
         }
 
         llama_model_params mparams = llama_model_default_params();
-        mparams.use_mmap = true;
 
         llama_model * model = llama_model_load_from_file(path.c_str(), mparams);
         if (!model) {
