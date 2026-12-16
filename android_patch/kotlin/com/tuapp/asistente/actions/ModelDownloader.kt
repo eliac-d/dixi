@@ -29,7 +29,7 @@ object ModelDownloader : EventChannel.StreamHandler {
     private fun emit(map: Map<String, Any?>) {
         handler.post { sink?.success(map) }
     }
- 
+
     fun start(context: Context, modelId: String, url: String, filename: String, expectedBytes: Long) {
         val app = context.applicationContext
         val dir = File(app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "models")
