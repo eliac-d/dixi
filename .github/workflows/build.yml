@@ -52,12 +52,20 @@ jobs:
           cp android_patch/res/xml/interaction_service.xml android/app/src/main/res/xml/interaction_service.xml
           cp -r android_patch/kotlin/com/tuapp/asistente/* android/app/src/main/kotlin/com/tuapp/asistente/
 
+      - name: Install Android SDK Platform 33
+        run: |
+          SDK_DIR="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager | head -n 1)
+          rm -rf "$SDK_DIR/platforms/android-33" "$SDK_DIR/.temp"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-33" "build-tools;30.0.3"
+
       - name: Build llama.cpp
         run: |
           git clone --depth 1 https://github.com/ggml-org/llama.cpp.git llama.cpp
-          NDK_DIR="${ANDROID_NDK_HOME:-$ANDROID_NDK_ROOT}"
-          if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR" ]; then
-            NDK_DIR=$(ls -d $ANDROID_SDK_ROOT/ndk/* | sort -V | tail -n 1)
+          NDK_DIR="${ANDROID_NDK_HOME:-$ANDROID_SDK_ROOT/ndk}"
+          if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR" ] || [ ! -f "$NDK_DIR/build/cmake/android.toolchain.cmake" ]; then
+            NDK_DIR=$(ls -d "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"/ndk/* | sort -V | tail -n 1)
           fi
           for ABI in arm64-v8a; do
             cmake -S android_patch/cpp -B build_llama_$ABI \
@@ -67,7 +75,6 @@ jobs:
               -DCMAKE_BUILD_TYPE=Release \
               -DGGML_OPENMP=OFF \
               -DGGML_NATIVE=OFF \
-              -DGGML_FLASH_ATTN=OFF \     
               -DLLAMA_BUILD_TESTS=OFF \
               -DLLAMA_BUILD_EXAMPLES=OFF \
               -DLLAMA_BUILD_SERVER=OFF \
@@ -92,5 +99,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: Orbit APK #${{ github.run_number }}
+          name: "Orbit APK #${{ github.run_number }}"
           files: build/app/outputs/flutter-apk/app-release.apk
