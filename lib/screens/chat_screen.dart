@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
-import '../main.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/chat_store.dart';
@@ -16,6 +15,7 @@ import '../widgets/orb_widget.dart';
 import 'backend_settings_screen.dart';
 import 'call_screen.dart';
 import 'model_selector_screen.dart';
+import 'profile_screen.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
@@ -40,6 +40,7 @@ class _ChatScreenState extends State<ChatScreen> {
   String? _chatId;
   bool _isChatMode = false;
   bool _busy = false;
+  bool _streaming = false;
   String _statusText = 'Pensando...';
   bool _listening = false;
   bool _autoRead = false;
@@ -235,6 +236,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _chatId = null;
       _isChatMode = false;
       _listening = false;
+      _streaming = false;
       _messages.clear();
     });
   }
@@ -245,6 +247,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _chatId = c.id;
       _isChatMode = true;
       _listening = false;
+      _streaming = false;
       _messages
         ..clear()
         ..addAll(
@@ -332,9 +335,12 @@ class _ChatScreenState extends State<ChatScreen> {
     _controller.clear();
     _chatId ??= DateTime.now().millisecondsSinceEpoch.toString();
     final sentId = _chatId;
+    int? streamIndex;
+
     setState(() {
       _isChatMode = true;
       _busy = true;
+      _streaming = false;
       _statusText = 'Ejecutando...';
       _messages.add({'role': 'user', 'text': text});
     });
@@ -343,6 +349,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _orb.bump('nod');
     _orb.play('think', ms: 30000);
     _toOverlay({'t': 'play', 'e': 'think'});
+
     try {
       final history = _messages
           .where((m) =>
@@ -353,6 +360,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 'content': m['text'].toString(),
               })
           .toList();
+
       final reply = await IntentRouter.process(
         userText: text,
         history: history,
@@ -361,12 +369,35 @@ class _ChatScreenState extends State<ChatScreen> {
             setState(() => _statusText = status);
           }
         },
+        onToken: (partial) {
+          if (!mounted || _chatId != sentId) return;
+          setState(() {
+            _streaming = true;
+            if (streamIndex == null) {
+              _messages.add({'role': 'ai', 'text': partial});
+              streamIndex = _messages.length - 1;
+            } else {
+              _messages[streamIndex!]['text'] = partial;
+            }
+          });
+          _scrollDown();
+        },
       );
+
       if (!mounted || _chatId != sentId) return;
-      setState(() {
-        _messages.add({'role': 'ai', 'text': reply});
-      });
-      _startTyping(_messages.length - 1, reply);
+
+      if (streamIndex != null) {
+        setState(() {
+          _messages[streamIndex!]['text'] = reply;
+          _streaming = false;
+        });
+      } else {
+        setState(() {
+          _messages.add({'role': 'ai', 'text': reply});
+        });
+        _startTyping(_messages.length - 1, reply);
+      }
+
       _persist();
       _scrollDown();
       if (_autoRead) {
@@ -377,6 +408,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } on QuotaExceededException catch (q) {
       if (!mounted || _chatId != sentId) return;
       setState(() {
+        _streaming = false;
         _messages.add({
           'role': 'quota',
           'plan': q.plan,
@@ -389,17 +421,25 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (e) {
       if (!mounted || _chatId != sentId) return;
       final errMsg = e.toString().replaceFirst('Exception: ', '');
+      final shown = errMsg.isNotEmpty && errMsg != 'null' ? errMsg : _errorText;
       setState(() {
-        _messages.add({
-          'role': 'ai',
-          'text': errMsg.isNotEmpty && errMsg != 'null' ? errMsg : _errorText,
-        });
+        _streaming = false;
+        if (streamIndex != null) {
+          _messages[streamIndex!]['text'] = shown;
+        } else {
+          _messages.add({'role': 'ai', 'text': shown});
+        }
       });
       _scrollDown();
       _orb.play('sad', ms: 2000);
       _toOverlay({'t': 'play', 'e': 'sad'});
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _streaming = false;
+        });
+      }
     }
   }
 
@@ -455,233 +495,15 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  void _openProfileDialog() {
-    showDialog(
-      context: context,
-      barrierColor: Colors.black54,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          final p = _profile ?? {};
-          final name = (p['name'] ?? 'Usuario').toString();
-          final email = (p['email'] ?? '').toString();
-          final picture = (p['picture'] ?? '').toString();
-          final plan = (p['plan'] ?? 'free').toString().toUpperCase();
-          final remaining = (p['requests_remaining'] ?? 0).toString();
-          final limit = (p['daily_limit'] ?? 100).toString();
-          final totalUsed = (p['total_used'] ?? 0).toString();
-          final resetSecs = (p['reset_in_seconds'] as num?)?.toInt() ?? 0;
-          final resetText = QuotaExceededException(
-            plan: plan,
-            resetInSeconds: resetSecs,
-            resetAt: '',
-            dailyLimit: 100,
-          ).formatRemaining();
-
-          return Dialog(
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-            insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-            child: Container(
-              width: 320,
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: const Color(0xFF141417),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: const Color(0xFF26262C)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 26,
-                        backgroundColor: const Color(0xFF1C1C21),
-                        backgroundImage:
-                            picture.isNotEmpty ? NetworkImage(picture) : null,
-                        child: picture.isEmpty
-                            ? Text(
-                                name.isNotEmpty ? name[0].toUpperCase() : 'O',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              )
-                            : null,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            if (email.isNotEmpty)
-                              Text(
-                                email,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Color(0xFF8A8A96),
-                                  fontSize: 12.5,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded, color: Color(0xFF8A8A96), size: 20),
-                        onPressed: () => Navigator.pop(ctx),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1C1C21),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFF26262C)),
-                    ),
-                    child: Column(
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text(
-                              'Plan actual',
-                              style: TextStyle(color: Color(0xFF8A8A96), fontSize: 13),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF5EEAD4).withOpacity(0.14),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                plan,
-                                style: const TextStyle(
-                                  color: Color(0xFF5EEAD4),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text(
-                              'Solicitudes hoy',
-                              style: TextStyle(color: Color(0xFF8A8A96), fontSize: 13),
-                            ),
-                            Text(
-                              '$remaining / $limit',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text(
-                              'Total usadas',
-                              style: TextStyle(color: Color(0xFF8A8A96), fontSize: 13),
-                            ),
-                            Text(
-                              totalUsed,
-                              style: const TextStyle(color: Colors.white, fontSize: 13),
-                            ),
-                          ],
-                        ),
-                        if (resetSecs > 0) ...[
-                          const SizedBox(height: 8),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                'Renovación',
-                                style: TextStyle(color: Color(0xFF8A8A96), fontSize: 13),
-                              ),
-                              Text(
-                                resetText,
-                                style: const TextStyle(color: Color(0xFFD4D4D8), fontSize: 12.5),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF5EEAD4),
-                        foregroundColor: const Color(0xFF09090B),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Pagos con PayPal disponibles próximamente'),
-                            backgroundColor: Color(0xFF1C1C21),
-                          ),
-                        );
-                      },
-                      child: const Text(
-                        'Mejorar plan',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: TextButton(
-                      onPressed: () async {
-                        Navigator.pop(ctx);
-                        await AuthService.signOut();
-                        if (!mounted) return;
-                        Navigator.of(context).pushAndRemoveUntil(
-                          MaterialPageRoute(builder: (_) => const AuthGate()),
-                          (_) => false,
-                        );
-                      },
-                      child: const Text(
-                        'Cerrar sesión',
-                        style: TextStyle(color: Color(0xFF8A8A96)),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+  void _openProfile() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ProfileScreen(initialProfile: _profile),
       ),
-    );
+    ).then((_) {
+      if (mounted) _loadProfile(remote: false);
+    });
   }
 
   void _pickVoice() {
@@ -1059,7 +881,7 @@ class _ChatScreenState extends State<ChatScreen> {
               child: InkWell(
                 onTap: () {
                   Navigator.pop(context);
-                  _openProfileDialog();
+                  _openProfile();
                 },
                 borderRadius: BorderRadius.circular(16),
                 child: Container(
@@ -1266,7 +1088,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
               ),
-              onPressed: _openProfileDialog,
+              onPressed: _openProfile,
               child: const Text(
                 'Ver perfil y plan',
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
@@ -1279,9 +1101,10 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _buildChatList() {
+    final showLoader = _busy && !_streaming;
     return ListView.builder(
       controller: _scroll,
-      itemCount: _messages.length + (_busy ? 1 : 0),
+      itemCount: _messages.length + (showLoader ? 1 : 0),
       padding: const EdgeInsets.fromLTRB(20, 132, 20, 10),
       itemBuilder: (context, index) {
         if (index == _messages.length) {
@@ -1305,6 +1128,7 @@ class _ChatScreenState extends State<ChatScreen> {
         final isUser = msg['role'] == 'user';
         final fullText = msg['text'].toString();
         final isAnimating = !isUser && _animatingIndex == index;
+        final isStreamingThis = !isUser && _streaming && index == _messages.length - 1;
         final shownText = isAnimating ? _animatedText : fullText;
 
         return Align(
@@ -1327,7 +1151,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.4),
                       )
                     : AiMarkdown(shownText),
-                if (!isUser && !isAnimating && fullText != _errorText) ...[
+                if (!isUser && !isAnimating && !isStreamingThis && fullText != _errorText) ...[
                   const SizedBox(height: 8),
                   Row(
                     mainAxisSize: MainAxisSize.min,
