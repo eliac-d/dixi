@@ -51,6 +51,14 @@ class VoiceService {
   static int _speakSession = 0;
   static int _listenSession = 0;
 
+  static int _localStreamSession = 0;
+  static bool _localStreamFirstChunk = true;
+  static int _localStreamPending = 0;
+  static bool _localStreamFinished = false;
+  static Function? _localStreamOnStart;
+  static Function()? _localStreamOnEnd;
+  static Function(String)? _localStreamOnError;
+
   static Future<void> loadSavedVoice() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -277,6 +285,71 @@ class VoiceService {
     }
   }
 
+  static void beginLocalStream({
+    Function? onStart,
+    Function()? onEnd,
+    Function(String)? onError,
+  }) {
+    _speakSession++;
+    _localStreamSession = _speakSession;
+    _localStreamFirstChunk = true;
+    _localStreamPending = 0;
+    _localStreamFinished = false;
+    _localStreamOnStart = onStart;
+    _localStreamOnEnd = onEnd;
+    _localStreamOnError = onError;
+    _isSpeaking = true;
+  }
+
+  static void pushLocalStreamChunk(String rawChunk, {String? voiceId}) {
+    final session = _localStreamSession;
+    if (session != _speakSession || !_isSpeaking) return;
+    final activeVoiceId = voiceId ?? voice.id;
+    if (!ApiService.isLocalVoice(activeVoiceId)) return;
+
+    final cleaned = clean(rawChunk);
+    if (cleaned.isEmpty) return;
+
+    final isFirst = _localStreamFirstChunk;
+    _localStreamFirstChunk = false;
+    _localStreamPending++;
+
+    if (isFirst) {
+      _invokeOnStart(_localStreamOnStart, cleaned.length * 70);
+    }
+
+    ApiService.speakLocal(cleaned, activeVoiceId, queue: !isFirst).catchError((e) {
+      if (session == _speakSession) {
+        _localStreamOnError?.call(e.toString());
+      }
+    }).whenComplete(() {
+      if (session != _speakSession) return;
+      _localStreamPending--;
+      if (_localStreamPending <= 0 && _localStreamFinished) {
+        _isSpeaking = false;
+        final cb = _localStreamOnEnd;
+        _localStreamOnStart = null;
+        _localStreamOnEnd = null;
+        _localStreamOnError = null;
+        cb?.call();
+      }
+    });
+  }
+
+  static void finishLocalStream() {
+    final session = _localStreamSession;
+    if (session != _speakSession) return;
+    _localStreamFinished = true;
+    if (_localStreamPending <= 0) {
+      _isSpeaking = false;
+      final cb = _localStreamOnEnd;
+      _localStreamOnStart = null;
+      _localStreamOnEnd = null;
+      _localStreamOnError = null;
+      cb?.call();
+    }
+  }
+
   static Future<void> speak(
     String text, {
     String? voiceId,
@@ -303,9 +376,13 @@ class VoiceService {
     try {
       if (ApiService.isLocalVoice(activeVoiceId)) {
         final localParts = _splitChunks(cleaned, maxLen: 3500);
-        for (final part in localParts) {
+        for (var i = 0; i < localParts.length; i++) {
           if (!_isSpeaking || session != _speakSession) break;
-          await ApiService.speakLocal(part, activeVoiceId);
+          await ApiService.speakLocal(
+            localParts[i],
+            activeVoiceId,
+            queue: i > 0,
+          );
         }
         return;
       }
@@ -350,6 +427,11 @@ class VoiceService {
   static Future<void> stop() async {
     _speakSession++;
     _isSpeaking = false;
+    _localStreamPending = 0;
+    _localStreamFinished = true;
+    _localStreamOnStart = null;
+    _localStreamOnEnd = null;
+    _localStreamOnError = null;
     try {
       await ApiService.stopLocalSpeech();
     } catch (_) {}
