@@ -600,8 +600,7 @@ class ApiService {
       return _localVoicesCache!;
     }
     try {
-      final raw =
-          await _localTtsChannel.invokeMethod<List<dynamic>>('getVoices');
+      final raw = await _localTtsChannel.invokeMethod<List>('getVoices');
       if (raw == null) return [];
       final seen = <String>{};
       final voices = <TtsVoice>[];
@@ -647,12 +646,17 @@ class ApiService {
 
   static bool isLocalVoice(String voiceId) => voiceId.startsWith('local:');
 
-  static Future<void> speakLocal(String text, String voiceId) async {
+  static Future<void> speakLocal(
+    String text,
+    String voiceId, {
+    bool queue = false,
+  }) async {
     final cleanId =
         voiceId.startsWith('local:') ? voiceId.substring(6) : voiceId;
     await _localTtsChannel.invokeMethod('speak', {
       'text': text,
       'voice': cleanId,
+      'queue': queue,
     });
   }
 
