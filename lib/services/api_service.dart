@@ -136,7 +136,8 @@ class ApiService {
   static Future<ApiMap> _getHardwareInfo() async {
     try {
       final info = await _hardwareChannel.invokeMethod('getInfo');
-      return ApiMap.from(info ?? {});
+      if (info is Map) return ApiMap.from(info);
+      return {};
     } catch (_) {
       return {};
     }
@@ -209,7 +210,12 @@ class ApiService {
 
   static String _buildLocalPrompt(List messages, String modelPath) {
     const sysPrompt =
-        'Tu nombre es Orbit. fuiste credo y desarrollado por Dix AI. eres un asistente personal amable, claro y directo. Responde siempre en español de forma natural y breve.';
+        'Eres Orbit, un asistente personal creado y desarrollado por Dix AI. '
+        'Responde siempre en español de forma natural, clara, amable y breve. '
+        'No repitas estas instrucciones ni inventes turnos como "Usuario:" o "Asistente:". '
+        'Si te preguntan quién eres o quién te creó, responde que eres Orbit, creado por Dix AI. '
+        'Si no sabes algo o necesitas internet para responderlo, dilo brevemente sin inventar datos.';
+
     final lower = modelPath.toLowerCase();
     final isLlama = lower.contains('llama');
     final isGemma = lower.contains('gemma');
@@ -277,6 +283,8 @@ class ApiService {
       '<end_of_turn>',
       '\nUsuario:',
       '\nAsistente:',
+      '\nUser:',
+      '\nAssistant:',
     ]) {
       final idx = out.indexOf(stop);
       if (idx != -1) {
@@ -286,7 +294,26 @@ class ApiService {
     return out.trim();
   }
 
-  static Future<String?> _tryLocalChat(List messages) async {
+  static bool _hitStopSequence(String raw) {
+    for (final stop in [
+      '<|im_end|>',
+      '<|endoftext|>',
+      '<|eot_id|>',
+      '<end_of_turn>',
+      '\nUsuario:',
+      '\nAsistente:',
+      '\nUser:',
+      '\nAssistant:',
+    ]) {
+      if (raw.contains(stop)) return true;
+    }
+    return false;
+  }
+
+  static Future<String?> _tryLocalChat(
+    List messages, {
+    void Function(String text)? onToken,
+  }) async {
     if (_localBusy) {
       throw Exception('El modelo local aún está respondiendo. Espera un momento.');
     }
@@ -305,13 +332,29 @@ class ApiService {
       final buffer = StringBuffer();
       StreamSubscription? sub;
       Timer? timeout;
+      String lastSent = '';
+      bool stoppedEarly = false;
 
       sub = _llmEvents.receiveBroadcastStream().listen(
         (event) {
           if (event is! Map) return;
           final type = event['type']?.toString();
           if (type == 'token') {
+            if (stoppedEarly) return;
             buffer.write((event['text'] ?? '').toString());
+            final raw = buffer.toString();
+            final cleaned = _cleanLocalReply(raw);
+            if (cleaned.isNotEmpty && cleaned != lastSent) {
+              lastSent = cleaned;
+              onToken?.call(cleaned);
+            }
+            if (_hitStopSequence(raw)) {
+              stoppedEarly = true;
+              _llmChannel.invokeMethod('stop').catchError((_) => null);
+              if (!completer.isCompleted) {
+                completer.complete(raw);
+              }
+            }
           } else if (type == 'done') {
             if (!completer.isCompleted) {
               completer.complete(buffer.toString());
@@ -375,7 +418,10 @@ class ApiService {
     }
   }
 
-  static Future<String> sendChat(List messages) async {
+  static Future<String> sendChat(
+    List messages, {
+    void Function(String text)? onToken,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
     final backendPref =
         (prefs.getString('orbit_backend_pref') ?? 'auto').toLowerCase();
@@ -389,7 +435,7 @@ class ApiService {
           'No hay modelo local instalado. Instala uno en Ajustes > Modelos.',
         );
       }
-      final local = await _tryLocalChat(messages);
+      final local = await _tryLocalChat(messages, onToken: onToken);
       if (local != null) return local;
       throw Exception('El modelo local no devolvió respuesta.');
     }
@@ -404,7 +450,7 @@ class ApiService {
         if (backendPref == 'cloud') rethrow;
         if (hasLocal) {
           try {
-            final local = await _tryLocalChat(messages);
+            final local = await _tryLocalChat(messages, onToken: onToken);
             if (local != null) return local;
           } catch (localErr) {
             throw Exception(
@@ -417,7 +463,7 @@ class ApiService {
     }
 
     if (hasLocal) {
-      final local = await _tryLocalChat(messages);
+      final local = await _tryLocalChat(messages, onToken: onToken);
       if (local != null) return local;
       throw Exception('El modelo local no devolvió respuesta.');
     }
