@@ -67,7 +67,8 @@ object OrbitBridge {
     private var ttsReady = false
     private val pendingCallbacks = mutableListOf<() -> Unit>()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var activeTtsResult: MethodChannel.Result? = null
+    private val pendingResults = mutableMapOf<String, MethodChannel.Result>()
+    private var utteranceCounter = 0L
 
     private val maleNames = listOf("Mateo", "Diego", "Álvaro", "Santiago", "Lucas", "Daniel")
     private val femaleNames = listOf("Sofía", "Valeria", "Lucía", "Camila", "Elvira", "Paula")
@@ -98,6 +99,12 @@ object OrbitBridge {
         return "$base ($country)"
     }
 
+    private fun clearPendingResults(value: Boolean) {
+        val copy = pendingResults.values.toList()
+        pendingResults.clear()
+        copy.forEach { runCatching { it.success(value) } }
+    }
+
     private fun ensureTts(context: Context, onReady: () -> Unit) {
         val current = tts
         if (current != null && ttsReady) {
@@ -112,15 +119,25 @@ object OrbitBridge {
                     override fun onStart(utteranceId: String?) {}
                     override fun onDone(utteranceId: String?) {
                         mainHandler.post {
-                            activeTtsResult?.success(true)
-                            activeTtsResult = null
+                            if (utteranceId != null) {
+                                pendingResults.remove(utteranceId)?.let {
+                                    runCatching { it.success(true) }
+                                }
+                            } else {
+                                clearPendingResults(true)
+                            }
                         }
                     }
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
                         mainHandler.post {
-                            activeTtsResult?.success(false)
-                            activeTtsResult = null
+                            if (utteranceId != null) {
+                                pendingResults.remove(utteranceId)?.let {
+                                    runCatching { it.success(false) }
+                                }
+                            } else {
+                                clearPendingResults(false)
+                            }
                         }
                     }
                 })
@@ -149,10 +166,6 @@ object OrbitBridge {
                             return@ensureTts
                         }
                         val allVoices = tts?.voices.orEmpty().toList()
-                        Log.d("OrbitTTS", "TOTAL_VOCES=${allVoices.size} | ENGINE=${tts?.defaultEngine}")
-                        allVoices.forEachIndexed { idx, v ->
-                            Log.d("OrbitTTS", "ALL[$idx] id=${v.name} | locale=${v.locale.toLanguageTag()} | net=${v.isNetworkConnectionRequired} | features=${v.features}")
-                        }
                         val spanish = allVoices.filter {
                             it.locale.language.equals("es", ignoreCase = true)
                         }
@@ -160,7 +173,6 @@ object OrbitBridge {
                         val sorted = source.sortedBy { it.isNetworkConnectionRequired }
                         val list = sorted.mapIndexed { idx, v ->
                             val label = resolveVoiceLabel(v, idx)
-                            Log.d("OrbitTTS", "ES[$idx] label=$label | id=${v.name} | locale=${v.locale.toLanguageTag()} | net=${v.isNetworkConnectionRequired}")
                             mapOf(
                                 "id" to v.name,
                                 "name" to label,
@@ -173,6 +185,7 @@ object OrbitBridge {
                 "speak" -> {
                     val text = call.argument<String>("text")?.trim().orEmpty()
                     val voiceId = call.argument<String>("voice")?.trim().orEmpty()
+                    val queue = call.argument<Boolean>("queue") ?: false
                     if (text.isEmpty()) {
                         result.success(false)
                         return@setMethodCallHandler
@@ -183,8 +196,9 @@ object OrbitBridge {
                             result.success(false)
                             return@ensureTts
                         }
-                        activeTtsResult?.success(false)
-                        activeTtsResult = result
+                        if (!queue) {
+                            clearPendingResults(false)
+                        }
                         if (voiceId.isNotEmpty()) {
                             engine.voices?.firstOrNull { it.name == voiceId }?.let {
                                 engine.voice = it
@@ -192,13 +206,21 @@ object OrbitBridge {
                         } else {
                             engine.language = Locale("es", "ES")
                         }
-                        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "orbit_tts")
+                        utteranceCounter += 1L
+                        val utteranceId = "orbit_tts_$utteranceCounter"
+                        pendingResults[utteranceId] = result
+                        val mode = if (queue) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH
+                        val status = engine.speak(text, mode, null, utteranceId)
+                        if (status == TextToSpeech.ERROR) {
+                            pendingResults.remove(utteranceId)?.let {
+                                runCatching { it.success(false) }
+                            }
+                        }
                     }
                 }
                 "stop" -> {
                     runCatching { tts?.stop() }
-                    activeTtsResult?.success(false)
-                    activeTtsResult = null
+                    clearPendingResults(false)
                     result.success(true)
                 }
                 else -> result.notImplemented()
