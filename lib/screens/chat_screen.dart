@@ -203,6 +203,20 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
+  int _findStreamCut(String pending, bool isFirst) {
+    final sentenceMatch = RegExp(r'[.!?\n]').firstMatch(pending);
+    if (sentenceMatch != null) {
+      return sentenceMatch.end;
+    }
+    if (isFirst && pending.length >= 35) {
+      final clauseMatch = RegExp(r'[,;:]').firstMatch(pending);
+      if (clauseMatch != null && clauseMatch.end >= 12) {
+        return clauseMatch.end;
+      }
+    }
+    return -1;
+  }
+
   void _lookAtComposer() {
     final ro = _composerKey.currentContext?.findRenderObject();
     if (ro is RenderBox && ro.attached && ro.hasSize) {
@@ -336,6 +350,11 @@ class _ChatScreenState extends State<ChatScreen> {
     _chatId ??= DateTime.now().millisecondsSinceEpoch.toString();
     final sentId = _chatId;
     int? streamIndex;
+    int spokenCursor = 0;
+    bool localTtsStarted = false;
+    bool firstLocalChunk = true;
+    final canStreamLocalTts =
+        _autoRead && ApiService.isLocalVoice(VoiceService.voice.id);
 
     setState(() {
       _isChatMode = true;
@@ -381,6 +400,43 @@ class _ChatScreenState extends State<ChatScreen> {
             }
           });
           _scrollDown();
+
+          if (canStreamLocalTts) {
+            while (spokenCursor < partial.length) {
+              final pending = partial.substring(spokenCursor);
+              final cut = _findStreamCut(pending, firstLocalChunk);
+              if (cut <= 0) break;
+              final chunk = pending.substring(0, cut).trim();
+              spokenCursor += cut;
+              if (chunk.isEmpty) continue;
+              if (!localTtsStarted) {
+                localTtsStarted = true;
+                VoiceService.beginLocalStream(
+                  onStart: (ms) {
+                    if (!mounted || _chatId != sentId) return;
+                    _orb.setSpeaking(true);
+                    _toOverlay({'t': 'speak', 'text': chunk, 'ms': ms});
+                  },
+                  onEnd: () {
+                    if (!mounted) return;
+                    _orb.setSpeaking(false);
+                    _toOverlay({'t': 'stop'});
+                  },
+                  onError: (err) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(err),
+                        backgroundColor: const Color(0xFF27272A),
+                      ),
+                    );
+                  },
+                );
+              }
+              firstLocalChunk = false;
+              VoiceService.pushLocalStreamChunk(chunk);
+            }
+          }
         },
       );
 
@@ -400,13 +456,23 @@ class _ChatScreenState extends State<ChatScreen> {
 
       _persist();
       _scrollDown();
-      if (_autoRead) {
+
+      if (localTtsStarted) {
+        if (spokenCursor < reply.length) {
+          final tail = reply.substring(spokenCursor).trim();
+          if (tail.isNotEmpty) {
+            VoiceService.pushLocalStreamChunk(tail);
+          }
+        }
+        VoiceService.finishLocalStream();
+      } else if (_autoRead) {
         _speak(reply);
       } else {
         _orb.play('neutral', ms: 100);
       }
     } on QuotaExceededException catch (q) {
       if (!mounted || _chatId != sentId) return;
+      if (localTtsStarted) await VoiceService.stop();
       setState(() {
         _streaming = false;
         _messages.add({
@@ -420,6 +486,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _toOverlay({'t': 'play', 'e': 'sad'});
     } catch (e) {
       if (!mounted || _chatId != sentId) return;
+      if (localTtsStarted) await VoiceService.stop();
       final errMsg = e.toString().replaceFirst('Exception: ', '');
       final shown = errMsg.isNotEmpty && errMsg != 'null' ? errMsg : _errorText;
       setState(() {
