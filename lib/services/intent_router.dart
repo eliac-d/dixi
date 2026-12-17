@@ -284,6 +284,7 @@ class IntentRouter {
     required String userText,
     required List<ChatMsg> history,
     required void Function(String status) onStatus,
+    void Function(String text)? onToken,
   }) async {
     final config = await _loadConfig();
     final intents = (config['intents'] as List?) ?? [];
@@ -365,12 +366,12 @@ class IntentRouter {
     }
 
     if (best == null || best.score < 0.45) {
-      return _fallbackChat(history, onStatus);
+      return _fallbackChat(history, onStatus, onToken: onToken);
     }
 
     final minScore = ((best.intent['match'] as Map?)?['minScore'] as num?)?.toDouble() ?? 0.7;
     if (best.score < minScore) {
-      return _fallbackChat(history, onStatus);
+      return _fallbackChat(history, onStatus, onToken: onToken);
     }
 
     final action = (best.intent['action'] ?? '').toString();
@@ -379,7 +380,7 @@ class IntentRouter {
 
     if (action == 'localDateTime') {
       if (!_hasTimeKeyword(norm)) {
-        return _fallbackChat(history, onStatus);
+        return _fallbackChat(history, onStatus, onToken: onToken);
       }
       onStatus((best.intent['status'] ?? 'Consultando...').toString());
       return _formatDateTime();
@@ -412,7 +413,7 @@ class IntentRouter {
       final lowerTarget = target.toLowerCase();
       const q = ['como', 'que', 'cual', 'cuando', 'donde', 'quien', 'cuanto'];
       if (q.any((w) => lowerTarget == w || lowerTarget.startsWith('$w '))) {
-        return _fallbackChat(history, onStatus);
+        return _fallbackChat(history, onStatus, onToken: onToken);
       }
       final okPhone = await PermissionService.ensureCallPhone();
       if (!okPhone) return 'Necesito permiso de teléfono para llamar.';
@@ -432,11 +433,12 @@ class IntentRouter {
 
   static Future<String> _fallbackChat(
     List<ChatMsg> history,
-    void Function(String status) onStatus,
-  ) async {
+    void Function(String status) onStatus, {
+    void Function(String text)? onToken,
+  }) async {
     onStatus('Pensando...');
     try {
-      final rawReply = await ApiService.sendChat(history);
+      final rawReply = await ApiService.sendChat(history, onToken: onToken);
       final tag = ActionService.extractTag(rawReply);
       if (tag == null) return rawReply;
 
