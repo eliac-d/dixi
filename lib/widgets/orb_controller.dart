@@ -197,19 +197,34 @@ class OrbStyleStore {
     {'id': 'roundGlasses', 'name': 'Lentes redondos', 'cat': 'Lentes', 'c1': '#18181D', 'c2': '#F5F5F7'},
     {'id': 'sunglasses', 'name': 'Lentes de sol', 'cat': 'Lentes', 'c1': '#111116', 'c2': '#E5E5EE'},
     {'id': 'squareGlasses', 'name': 'Lentes geek', 'cat': 'Lentes', 'c1': '#1C1C24', 'c2': '#F4F4F5'},
+    {'id': 'readingGlasses', 'name': 'Lentes lectura', 'cat': 'Lentes', 'c1': '#1C1917', 'c2': '#D4AF37'},
+    {'id': 'aviator', 'name': 'Aviador', 'cat': 'Lentes', 'c1': '#78350F', 'c2': '#FBBF24'},
     {'id': 'cyberVisor', 'name': 'Visor cyber', 'cat': 'Lentes', 'c1': '#38BDF8', 'c2': '#0B1220'},
+    {'id': 'pixelShade', 'name': 'Gafas pixel', 'cat': 'Lentes', 'c1': '#09090B', 'c2': '#FFFFFF'},
+    {'id': 'heartGlasses', 'name': 'Gafas corazón', 'cat': 'Lentes', 'c1': '#881337', 'c2': '#FB7185'},
     {'id': 'monocle', 'name': 'Monóculo', 'cat': 'Lentes', 'c1': '#FBBF24', 'c2': '#FDE68A'},
     {'id': 'headphones', 'name': 'Audífonos', 'cat': 'Cabeza', 'c1': '#1E1E26', 'c2': '#F5F5F7'},
     {'id': 'cap', 'name': 'Gorra mini', 'cat': 'Cabeza', 'c1': '#1E1E26', 'c2': '#F5F5F7'},
     {'id': 'beanie', 'name': 'Beanie', 'cat': 'Cabeza', 'c1': '#27272F', 'c2': '#A1A1AA'},
+    {'id': 'beret', 'name': 'Boina', 'cat': 'Cabeza', 'c1': '#7C2D12', 'c2': '#FDBA74'},
+    {'id': 'topHat', 'name': 'Sombrero copa', 'cat': 'Cabeza', 'c1': '#18181B', 'c2': '#D4AF37'},
     {'id': 'crown', 'name': 'Corona', 'cat': 'Cabeza', 'c1': '#FBBF24', 'c2': '#FEF08A'},
     {'id': 'halo', 'name': 'Halo', 'cat': 'Cabeza', 'c1': '#FEF08A', 'c2': '#FFFFFF'},
     {'id': 'antenna', 'name': 'Antena', 'cat': 'Cabeza', 'c1': '#27272F', 'c2': '#6EE7B7'},
+    {'id': 'sprout', 'name': 'Brote verde', 'cat': 'Cabeza', 'c1': '#4ADE80', 'c2': '#166534'},
     {'id': 'catEars', 'name': 'Orejas gato', 'cat': 'Cabeza', 'c1': '#23232B', 'c2': '#F9A8D4'},
+    {'id': 'bunnyEars', 'name': 'Orejas conejo', 'cat': 'Cabeza', 'c1': '#EDE9FE', 'c2': '#F9A8D4'},
     {'id': 'horns', 'name': 'Cuernitos', 'cat': 'Cabeza', 'c1': '#EF4444', 'c2': '#FCA5A5'},
+    {'id': 'bow', 'name': 'Moño', 'cat': 'Cabeza', 'c1': '#FB7185', 'c2': '#FFE4E6'},
     {'id': 'blush', 'name': 'Rubor', 'cat': 'Rostro', 'c1': '#FF78A5', 'c2': '#FFC2D6'},
+    {'id': 'mustache', 'name': 'Bigote', 'cat': 'Rostro', 'c1': '#1C1917', 'c2': '#57534E'},
+    {'id': 'mask', 'name': 'Mascarilla', 'cat': 'Rostro', 'c1': '#18181B', 'c2': '#F43F5E'},
+    {'id': 'bandaid', 'name': 'Curita', 'cat': 'Rostro', 'c1': '#FDE68A', 'c2': '#D97706'},
+    {'id': 'scarf', 'name': 'Bufanda', 'cat': 'Cuerpo', 'c1': '#EF4444', 'c2': '#FECACA'},
+    {'id': 'bowTie', 'name': 'Corbatín', 'cat': 'Cuerpo', 'c1': '#D4AF37', 'c2': '#FEF08A'},
     {'id': 'planetRing', 'name': 'Anillo Orbit', 'cat': 'Aura', 'c1': '#D4D4DC', 'c2': '#FFFFFF'},
     {'id': 'orbitDots', 'name': 'Satélites', 'cat': 'Aura', 'c1': '#FFFFFF', 'c2': '#94A3B8'},
+    {'id': 'miniWings', 'name': 'Mini alas', 'cat': 'Aura', 'c1': '#F1F5F9', 'c2': '#CBD5E1'},
   ];
 
   static final List builtInPresets = [
@@ -305,13 +320,14 @@ class OrbStyleStore {
     },
   ];
 
-  static Future<void> init() async {
-    if (_ready) return;
+  static Future<void> init({bool force = false}) async {
+    if (_ready && !force) return;
     _ready = true;
     presets = List.from(builtInPresets);
     accessoryDefs = List.from(builtInAccessories);
     try {
       final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
       final cachedCatalog = prefs.getString(_prefCatalog);
       if (cachedCatalog != null && cachedCatalog.isNotEmpty) {
         _applyCatalogRaw(cachedCatalog);
@@ -392,12 +408,33 @@ class OrbStyleStore {
         out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'roundRect', 'x': -0.285 * sc, 'y': -0.105 * sc + dy, 'w': 0.25 * sc, 'h': 0.20 * sc, 'r': 0.03 * sc, 'stroke': c2, 'sw': 0.024});
         out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'roundRect', 'x': 0.035 * sc, 'y': -0.105 * sc + dy, 'w': 0.25 * sc, 'h': 0.20 * sc, 'r': 0.03 * sc, 'stroke': c2, 'sw': 0.024});
         out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'line', 'x1': -0.035 * sc, 'y1': -0.02 * sc + dy, 'x2': 0.035 * sc, 'y2': -0.02 * sc + dy, 'stroke': c2, 'sw': 0.024});
+      } else if (id == 'readingGlasses') {
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'ellipse', 'cx': -0.16 * sc, 'cy': 0.02 + dy, 'rx': 0.125 * sc, 'ry': 0.08 * sc, 'stroke': c2, 'sw': 0.02});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'ellipse', 'cx': 0.16 * sc, 'cy': 0.02 + dy, 'rx': 0.125 * sc, 'ry': 0.08 * sc, 'stroke': c2, 'sw': 0.02});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'line', 'x1': -0.035 * sc, 'y1': 0.02 + dy, 'x2': 0.035 * sc, 'y2': 0.02 + dy, 'stroke': c2, 'sw': 0.018});
+      } else if (id == 'aviator') {
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'ellipse', 'cx': -0.16 * sc, 'cy': 0.01 + dy, 'rx': 0.135 * sc, 'ry': 0.11 * sc, 'fill': c1, 'alpha': 0.42, 'stroke': c2, 'sw': 0.018});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'ellipse', 'cx': 0.16 * sc, 'cy': 0.01 + dy, 'rx': 0.135 * sc, 'ry': 0.11 * sc, 'fill': c1, 'alpha': 0.42, 'stroke': c2, 'sw': 0.018});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'line', 'x1': -0.04 * sc, 'y1': -0.05 + dy, 'x2': 0.04 * sc, 'y2': -0.05 + dy, 'stroke': c2, 'sw': 0.018});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'line', 'x1': -0.03 * sc, 'y1': dy, 'x2': 0.03 * sc, 'y2': dy, 'stroke': c2, 'sw': 0.014});
       } else if (id == 'cyberVisor') {
-        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'roundRect', 'x': -0.33 * sc, 'y': -0.09 * sc + dy, 'w': 0.66 * sc, 'h': 0.17 * sc, 'r': 0.05 * sc, 'fill': c1, 'alpha': 0.26, 'stroke': c1, 'sw': 0.018});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'roundRect', 'x': -0.33 * sc, 'y': -0.09 * sc + dy, 'w': 0.66 * sc, 'h': 0.17 * sc, 'r': 0.05 * sc, 'fill': c1, 'alpha': 0.28, 'stroke': c1, 'sw': 0.018});
         out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'line', 'x1': -0.28 * sc, 'y1': -0.04 * sc + dy, 'x2': 0.28 * sc, 'y2': -0.04 * sc + dy, 'stroke': c1, 'alpha': 0.6, 'sw': 0.008});
+      } else if (id == 'pixelShade') {
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'roundRect', 'x': -0.30 * sc, 'y': -0.07 * sc + dy, 'w': 0.26 * sc, 'h': 0.11 * sc, 'r': 0.0, 'fill': c1});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'roundRect', 'x': 0.04 * sc, 'y': -0.07 * sc + dy, 'w': 0.26 * sc, 'h': 0.11 * sc, 'r': 0.0, 'fill': c1});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'roundRect', 'x': -0.05 * sc, 'y': -0.06 * sc + dy, 'w': 0.10 * sc, 'h': 0.04 * sc, 'r': 0.0, 'fill': c1});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'roundRect', 'x': -0.26 * sc, 'y': -0.05 * sc + dy, 'w': 0.05 * sc, 'h': 0.04 * sc, 'r': 0.0, 'fill': c2, 'alpha': 0.75});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'roundRect', 'x': 0.08 * sc, 'y': -0.05 * sc + dy, 'w': 0.05 * sc, 'h': 0.04 * sc, 'r': 0.0, 'fill': c2, 'alpha': 0.75});
+      } else if (id == 'heartGlasses') {
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'circle', 'cx': -0.20 * sc, 'cy': -0.03 + dy, 'r': 0.065 * sc, 'stroke': c2, 'sw': 0.02});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'circle', 'cx': -0.11 * sc, 'cy': -0.03 + dy, 'r': 0.065 * sc, 'stroke': c2, 'sw': 0.02});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'circle', 'cx': 0.11 * sc, 'cy': -0.03 + dy, 'r': 0.065 * sc, 'stroke': c2, 'sw': 0.02});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'circle', 'cx': 0.20 * sc, 'cy': -0.03 + dy, 'r': 0.065 * sc, 'stroke': c2, 'sw': 0.02});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'line', 'x1': -0.045 * sc, 'y1': -0.02 + dy, 'x2': 0.045 * sc, 'y2': -0.02 + dy, 'stroke': c2, 'sw': 0.018});
       } else if (id == 'monocle') {
         out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'circle', 'cx': 0.16 * sc, 'cy': dy, 'r': 0.13 * sc, 'stroke': c1, 'sw': 0.022});
-        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'line', 'x1': 0.29 * sc, 'y1': 0.02 * sc + dy, 'x2': 0.29 * sc, 'y2': 0.20 * sc + dy, 'stroke': c1, 'sw': 0.01});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'line', 'x1': 0.29 * sc, 'y1': 0.02 * sc + dy, 'x2': 0.29 * sc, 'y2': 0.20 * sc + dy, 'stroke': c1, 'sw': 0.012});
       } else if (id == 'headphones') {
         out.add({'accId': id, 'layer': 'body', 'followGaze': false, 'type': 'arc', 'cx': 0.0, 'cy': -0.02 + dy, 'r': 0.53 * sc, 'startAngle': math.pi * 1.04, 'endAngle': math.pi * 1.96, 'stroke': c1, 'sw': 0.055});
         out.add({'accId': id, 'layer': 'body', 'followGaze': false, 'type': 'roundRect', 'x': -0.58 * sc, 'y': -0.14 + dy, 'w': 0.12 * sc, 'h': 0.28 * sc, 'r': 0.055 * sc, 'fill': c1, 'stroke': c2, 'sw': 0.014});
@@ -409,6 +446,13 @@ class OrbStyleStore {
         out.add({'accId': id, 'layer': 'top', 'followGaze': false, 'type': 'arc', 'cx': 0.0, 'cy': -0.27 + dy, 'r': 0.36 * sc, 'startAngle': math.pi, 'endAngle': math.pi * 2, 'fill': c1});
         out.add({'accId': id, 'layer': 'top', 'followGaze': false, 'type': 'roundRect', 'x': -0.38 * sc, 'y': -0.31 + dy, 'w': 0.76 * sc, 'h': 0.10 * sc, 'r': 0.045 * sc, 'fill': c1, 'stroke': c2, 'sw': 0.012});
         out.add({'accId': id, 'layer': 'top', 'followGaze': false, 'type': 'circle', 'cx': 0.0, 'cy': -0.65 * sc + dy, 'r': 0.068 * sc, 'fill': c2});
+      } else if (id == 'beret') {
+        out.add({'accId': id, 'layer': 'top', 'followGaze': false, 'type': 'ellipse', 'cx': -0.04 * sc, 'cy': -0.44 + dy, 'rx': 0.38 * sc, 'ry': 0.14 * sc, 'rot': -0.14, 'fill': c1});
+        out.add({'accId': id, 'layer': 'top', 'followGaze': false, 'type': 'line', 'x1': -0.05 * sc, 'y1': -0.56 + dy, 'x2': -0.02 * sc, 'y2': -0.64 + dy, 'stroke': c2, 'sw': 0.028});
+      } else if (id == 'topHat') {
+        out.add({'accId': id, 'layer': 'top', 'followGaze': false, 'type': 'roundRect', 'x': -0.42 * sc, 'y': -0.40 + dy, 'w': 0.84 * sc, 'h': 0.07 * sc, 'r': 0.03 * sc, 'fill': c1});
+        out.add({'accId': id, 'layer': 'top', 'followGaze': false, 'type': 'roundRect', 'x': -0.24 * sc, 'y': -0.70 + dy, 'w': 0.48 * sc, 'h': 0.32 * sc, 'r': 0.04 * sc, 'fill': c1});
+        out.add({'accId': id, 'layer': 'top', 'followGaze': false, 'type': 'roundRect', 'x': -0.24 * sc, 'y': -0.47 + dy, 'w': 0.48 * sc, 'h': 0.055 * sc, 'r': 0.01, 'fill': c2});
       } else if (id == 'crown') {
         out.add({
           'accId': id,
@@ -433,23 +477,55 @@ class OrbStyleStore {
       } else if (id == 'antenna') {
         out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'line', 'x1': 0.0, 'y1': -0.42 + dy, 'x2': 0.0, 'y2': -0.63 * sc + dy, 'stroke': c1, 'sw': 0.03});
         out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'circle', 'cx': 0.0, 'cy': -0.65 * sc + dy, 'r': 0.055 * sc, 'fill': c2, 'anim': 'pulse'});
+      } else if (id == 'sprout') {
+        out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'line', 'x1': 0.0, 'y1': -0.42 + dy, 'x2': 0.0, 'y2': -0.60 * sc + dy, 'stroke': c2, 'sw': 0.025});
+        out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'ellipse', 'cx': -0.10 * sc, 'cy': -0.60 * sc + dy, 'rx': 0.11 * sc, 'ry': 0.05 * sc, 'rot': -0.4, 'fill': c1, 'anim': 'float'});
+        out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'ellipse', 'cx': 0.10 * sc, 'cy': -0.61 * sc + dy, 'rx': 0.11 * sc, 'ry': 0.05 * sc, 'rot': 0.4, 'fill': c1, 'anim': 'float'});
       } else if (id == 'catEars') {
         out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'poly', 'pts': [[-0.40 * sc, -0.25 * sc + dy], [-0.34 * sc, -0.59 * sc + dy], [-0.11 * sc, -0.39 * sc + dy]], 'fill': c1});
         out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'poly', 'pts': [[-0.33 * sc, -0.31 * sc + dy], [-0.30 * sc, -0.50 * sc + dy], [-0.17 * sc, -0.38 * sc + dy]], 'fill': c2});
         out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'poly', 'pts': [[0.40 * sc, -0.25 * sc + dy], [0.34 * sc, -0.59 * sc + dy], [0.11 * sc, -0.39 * sc + dy]], 'fill': c1});
         out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'poly', 'pts': [[0.33 * sc, -0.31 * sc + dy], [0.30 * sc, -0.50 * sc + dy], [0.17 * sc, -0.38 * sc + dy]], 'fill': c2});
+      } else if (id == 'bunnyEars') {
+        out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'ellipse', 'cx': -0.18 * sc, 'cy': -0.60 * sc + dy, 'rx': 0.08 * sc, 'ry': 0.22 * sc, 'rot': -0.12, 'fill': c1, 'anim': 'float'});
+        out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'ellipse', 'cx': -0.18 * sc, 'cy': -0.59 * sc + dy, 'rx': 0.04 * sc, 'ry': 0.14 * sc, 'rot': -0.12, 'fill': c2, 'anim': 'float'});
+        out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'ellipse', 'cx': 0.18 * sc, 'cy': -0.60 * sc + dy, 'rx': 0.08 * sc, 'ry': 0.22 * sc, 'rot': 0.12, 'fill': c1, 'anim': 'float'});
+        out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'ellipse', 'cx': 0.18 * sc, 'cy': -0.59 * sc + dy, 'rx': 0.04 * sc, 'ry': 0.14 * sc, 'rot': 0.12, 'fill': c2, 'anim': 'float'});
       } else if (id == 'horns') {
         out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'poly', 'pts': [[-0.35 * sc, -0.30 * sc + dy], [-0.42 * sc, -0.57 * sc + dy], [-0.16 * sc, -0.40 * sc + dy]], 'fill': c1, 'stroke': c2, 'sw': 0.01});
         out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'poly', 'pts': [[0.35 * sc, -0.30 * sc + dy], [0.42 * sc, -0.57 * sc + dy], [0.16 * sc, -0.40 * sc + dy]], 'fill': c1, 'stroke': c2, 'sw': 0.01});
+      } else if (id == 'bow') {
+        out.add({'accId': id, 'layer': 'top', 'followGaze': false, 'type': 'poly', 'pts': [[0.18 * sc, -0.44 + dy], [0.03 * sc, -0.55 + dy], [0.05 * sc, -0.34 + dy]], 'fill': c1});
+        out.add({'accId': id, 'layer': 'top', 'followGaze': false, 'type': 'poly', 'pts': [[0.18 * sc, -0.44 + dy], [0.35 * sc, -0.54 + dy], [0.32 * sc, -0.33 + dy]], 'fill': c1});
+        out.add({'accId': id, 'layer': 'top', 'followGaze': false, 'type': 'circle', 'cx': 0.19 * sc, 'cy': -0.44 + dy, 'r': 0.045 * sc, 'fill': c2});
       } else if (id == 'blush') {
-        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'ellipse', 'cx': -0.25 * sc, 'cy': 0.11 + dy, 'rx': 0.062 * sc, 'ry': 0.036 * sc, 'fill': c1, 'alpha': 0.45});
-        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'ellipse', 'cx': 0.25 * sc, 'cy': 0.11 + dy, 'rx': 0.062 * sc, 'ry': 0.036 * sc, 'fill': c1, 'alpha': 0.45});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'ellipse', 'cx': -0.25 * sc, 'cy': 0.11 + dy, 'rx': 0.062 * sc, 'ry': 0.036 * sc, 'fill': c1, 'alpha': 0.48});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'ellipse', 'cx': 0.25 * sc, 'cy': 0.11 + dy, 'rx': 0.062 * sc, 'ry': 0.036 * sc, 'fill': c1, 'alpha': 0.48});
+      } else if (id == 'mustache') {
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'ellipse', 'cx': -0.075 * sc, 'cy': 0.14 + dy, 'rx': 0.09 * sc, 'ry': 0.036 * sc, 'rot': -0.2, 'fill': c1});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'ellipse', 'cx': 0.075 * sc, 'cy': 0.14 + dy, 'rx': 0.09 * sc, 'ry': 0.036 * sc, 'rot': 0.2, 'fill': c1});
+      } else if (id == 'mask') {
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'roundRect', 'x': -0.20 * sc, 'y': 0.06 + dy, 'w': 0.40 * sc, 'h': 0.16 * sc, 'r': 0.04 * sc, 'fill': c1, 'stroke': c2, 'sw': 0.014});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'line', 'x1': -0.20 * sc, 'y1': 0.10 + dy, 'x2': -0.34 * sc, 'y2': 0.04 + dy, 'stroke': c2, 'sw': 0.014});
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'line', 'x1': 0.20 * sc, 'y1': 0.10 + dy, 'x2': 0.34 * sc, 'y2': 0.04 + dy, 'stroke': c2, 'sw': 0.014});
+      } else if (id == 'bandaid') {
+        out.add({'accId': id, 'layer': 'visor', 'followGaze': true, 'type': 'roundRect', 'x': 0.16 * sc, 'y': 0.09 + dy, 'w': 0.14 * sc, 'h': 0.06 * sc, 'r': 0.02 * sc, 'fill': c1, 'stroke': c2, 'sw': 0.008});
+      } else if (id == 'scarf') {
+        out.add({'accId': id, 'layer': 'body', 'followGaze': false, 'type': 'roundRect', 'x': -0.35 * sc, 'y': 0.35 + dy, 'w': 0.70 * sc, 'h': 0.12 * sc, 'r': 0.06 * sc, 'fill': c1, 'stroke': c2, 'sw': 0.01});
+        out.add({'accId': id, 'layer': 'body', 'followGaze': false, 'type': 'roundRect', 'x': 0.14 * sc, 'y': 0.42 + dy, 'w': 0.12 * sc, 'h': 0.22 * sc, 'r': 0.03 * sc, 'fill': c1});
+      } else if (id == 'bowTie') {
+        out.add({'accId': id, 'layer': 'body', 'followGaze': false, 'type': 'poly', 'pts': [[0.0, 0.39 + dy], [-0.14 * sc, 0.32 + dy], [-0.14 * sc, 0.46 + dy]], 'fill': c1});
+        out.add({'accId': id, 'layer': 'body', 'followGaze': false, 'type': 'poly', 'pts': [[0.0, 0.39 + dy], [0.14 * sc, 0.32 + dy], [0.14 * sc, 0.46 + dy]], 'fill': c1});
+        out.add({'accId': id, 'layer': 'body', 'followGaze': false, 'type': 'circle', 'cx': 0.0, 'cy': 0.39 + dy, 'r': 0.036 * sc, 'fill': c2});
       } else if (id == 'planetRing') {
         out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'ellipse', 'cx': 0.0, 'cy': 0.05 + dy, 'rx': 0.74 * sc, 'ry': 0.16 * sc, 'rot': -0.22, 'stroke': c1, 'sw': 0.036});
         out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'ellipse', 'cx': 0.0, 'cy': 0.05 + dy, 'rx': 0.80 * sc, 'ry': 0.19 * sc, 'rot': -0.22, 'stroke': c2, 'alpha': 0.35, 'sw': 0.012});
       } else if (id == 'orbitDots') {
         out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'orbitDot', 'rx': 0.68 * sc, 'ry': 0.20 * sc, 'r': 0.036 * sc, 'fill': c1, 'speed': 1.2, 'offset': 0.0});
         out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'orbitDot', 'rx': 0.62 * sc, 'ry': 0.28 * sc, 'r': 0.024 * sc, 'fill': c2, 'speed': -0.9, 'offset': 2.6});
+      } else if (id == 'miniWings') {
+        out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'ellipse', 'cx': -0.58 * sc, 'cy': -0.02 + dy, 'rx': 0.19 * sc, 'ry': 0.09 * sc, 'rot': -0.4, 'fill': c1, 'anim': 'float'});
+        out.add({'accId': id, 'layer': 'back', 'followGaze': false, 'type': 'ellipse', 'cx': 0.58 * sc, 'cy': -0.02 + dy, 'rx': 0.19 * sc, 'ry': 0.09 * sc, 'rot': 0.4, 'fill': c1, 'anim': 'float'});
       }
     }
     return out;
