@@ -12,9 +12,8 @@ import '../services/voice_service.dart';
 import '../widgets/orb_controller.dart';
 import '../widgets/markdown_view.dart';
 import '../widgets/orb_widget.dart';
-import 'backend_settings_screen.dart';
 import 'call_screen.dart';
-import 'model_selector_screen.dart';
+import 'orb_style_screen.dart';
 import 'profile_screen.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -244,6 +243,12 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  void _openOrbStyle() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const OrbStyleScreen()),
+    );
+  }
+
   void _newChat() {
     _resetVoice();
     setState(() {
@@ -313,7 +318,7 @@ class _ChatScreenState extends State<ChatScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(err),
-            backgroundColor: const Color(0xFF27272A),
+            backgroundColor: const Color(0xFF1C1C21),
           ),
         );
       },
@@ -427,7 +432,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(err),
-                        backgroundColor: const Color(0xFF27272A),
+                        backgroundColor: const Color(0xFF1C1C21),
                       ),
                     );
                   },
@@ -542,31 +547,14 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  void _openModelSelector() {
-    Navigator.pop(context);
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ModelSelectorScreen(manager: _modelManager),
-      ),
-    ).then((_) {
-      if (mounted) setState(() {});
-    });
-  }
-
-  void _openBackendSettings() {
-    Navigator.pop(context);
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const BackendSettingsScreen()),
-    );
-  }
-
   void _openProfile() {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => ProfileScreen(initialProfile: _profile),
+        builder: (_) => ProfileScreen(
+          initialProfile: _profile,
+          modelManager: _modelManager,
+        ),
       ),
     ).then((_) {
       if (mounted) _loadProfile(remote: false);
@@ -590,12 +578,12 @@ class _ChatScreenState extends State<ChatScreen> {
             width: 300,
             constraints: const BoxConstraints(maxHeight: 340),
             decoration: BoxDecoration(
-              color: const Color(0xFF141417),
+              color: const Color(0xFF0C0C0F),
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: const Color(0xFF26262C)),
+              border: Border.all(color: const Color(0xFF222229)),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.45),
+                  color: Colors.black.withOpacity(0.5),
                   blurRadius: 24,
                   offset: const Offset(0, 12),
                 ),
@@ -620,7 +608,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       IconButton(
                         icon: const Icon(
                           Icons.close_rounded,
-                          color: Color(0xFF8A8A96),
+                          color: Color(0xFF8E8E98),
                           size: 20,
                         ),
                         padding: EdgeInsets.zero,
@@ -633,7 +621,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     ],
                   ),
                 ),
-                const Divider(color: Color(0xFF26262C), height: 1),
+                const Divider(color: Color(0xFF222229), height: 1),
                 Flexible(
                   child: FutureBuilder<List<TtsVoice>>(
                     future: voicesFuture,
@@ -651,7 +639,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             margin: const EdgeInsets.symmetric(vertical: 2),
                             decoration: BoxDecoration(
                               color: selected
-                                  ? const Color(0xFF1C1C21)
+                                  ? const Color(0xFF15151A)
                                   : Colors.transparent,
                               borderRadius: BorderRadius.circular(14),
                             ),
@@ -667,7 +655,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: selected ? Colors.white : const Color(0xFFD4D4D8),
+                                  color: selected ? Colors.white : const Color(0xFFD4D4DC),
                                   fontSize: 13.5,
                                   fontWeight:
                                       selected ? FontWeight.w600 : FontWeight.normal,
@@ -677,7 +665,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                   ? const Text(
                                       'Local del dispositivo',
                                       style: TextStyle(
-                                        color: Color(0xFF5EEAD4),
+                                        color: Color(0xFF8E8E98),
                                         fontSize: 11,
                                       ),
                                     )
@@ -750,7 +738,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                             ScaffoldMessenger.of(context).showSnackBar(
                                               SnackBar(
                                                 content: Text(err),
-                                                backgroundColor: const Color(0xFF27272A),
+                                                backgroundColor: const Color(0xFF1C1C21),
                                               ),
                                             );
                                           }
@@ -761,7 +749,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                   if (selected)
                                     const Icon(
                                       Icons.check_rounded,
-                                      color: Color(0xFF5EEAD4),
+                                      color: Colors.white,
                                       size: 18,
                                     ),
                                 ],
@@ -808,9 +796,9 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget _buildScaffold() {
     return Scaffold(
       key: _scaffoldKey,
-      backgroundColor: const Color(0xFF09090B),
-      endDrawer: _buildDrawer(),
-      onEndDrawerChanged: (open) {
+      backgroundColor: const Color(0xFF000000),
+      drawer: _buildDrawer(),
+      onDrawerChanged: (open) {
         if (open) _refreshDrawer();
       },
       body: SafeArea(
@@ -836,7 +824,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             gradient: LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
-                              colors: [Color(0xFF09090B), Color(0x0009090B)],
+                              colors: [Color(0xFF000000), Color(0x00000000)],
                             ),
                           ),
                         ),
@@ -860,89 +848,133 @@ class _ChatScreenState extends State<ChatScreen> {
     final plan = (p['plan'] ?? 'free').toString().toUpperCase();
     final remaining = (p['requests_remaining'] ?? 0).toString();
     final limit = (p['daily_limit'] ?? 100).toString();
-    final installedCount = _modelManager.installed.length;
 
     return Drawer(
-      backgroundColor: const Color(0xFF0E0E11),
+      backgroundColor: const Color(0xFF09090C),
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 20, 20, 8),
-              child: Text(
-                'Chats',
-                style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+              child: SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: Colors.black,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  onPressed: () {
+                    Navigator.pop(context);
+                    _newChat();
+                  },
+                  icon: const Icon(Icons.add_rounded, size: 20),
+                  label: const Text(
+                    'Nuevo chat',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                  ),
+                ),
               ),
             ),
             ListTile(
-              leading: const Icon(Icons.picture_in_picture_alt, color: Color(0xFF8A8A96)),
-              title: const Text('Orbe flotante', style: TextStyle(color: Colors.white)),
+              dense: true,
+              leading: const Icon(
+                Icons.picture_in_picture_alt_rounded,
+                color: Color(0xFF8E8E98),
+                size: 20,
+              ),
+              title: const Text(
+                'Orbe flotante',
+                style: TextStyle(color: Colors.white, fontSize: 14),
+              ),
               trailing: Switch(
                 value: _overlayOn,
+                activeColor: Colors.black,
+                activeTrackColor: Colors.white,
                 onChanged: (_) => _toggleOverlay(),
               ),
               onTap: _toggleOverlay,
             ),
-            const Divider(color: Color(0xFF26262C), height: 1),
+            const Divider(color: Color(0xFF222229), height: 1),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(18, 14, 18, 6),
+              child: Text(
+                'CHATS',
+                style: TextStyle(
+                  color: Color(0xFF8E8E98),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1.0,
+                ),
+              ),
+            ),
             Expanded(
               child: _history.isEmpty
                   ? const Center(
                       child: Text(
                         'Aún no hay chats',
-                        style: TextStyle(color: Color(0xFF8A8A96), fontSize: 15),
+                        style: TextStyle(color: Color(0xFF8E8E98), fontSize: 14),
                       ),
                     )
                   : ListView.builder(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
                       itemCount: _history.length,
                       itemBuilder: (context, i) {
                         final c = _history[i];
-                        return ListTile(
-                          selected: c.id == _chatId,
-                          selectedTileColor: const Color(0xFF1C1C21),
-                          title: Text(
-                            c.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Colors.white),
+                        final selected = c.id == _chatId;
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 2),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? const Color(0xFF15151A)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                          subtitle: Text(
-                            _ago(c.updated),
-                            style: const TextStyle(color: Color(0xFF8A8A96), fontSize: 12),
+                          child: ListTile(
+                            dense: true,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            title: Text(
+                              c.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: selected
+                                    ? Colors.white
+                                    : const Color(0xFFD4D4DC),
+                                fontSize: 13.5,
+                                fontWeight:
+                                    selected ? FontWeight.w600 : FontWeight.normal,
+                              ),
+                            ),
+                            subtitle: Text(
+                              _ago(c.updated),
+                              style: const TextStyle(
+                                color: Color(0xFF8E8E98),
+                                fontSize: 11.5,
+                              ),
+                            ),
+                            trailing: IconButton(
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                color: Color(0xFF8E8E98),
+                                size: 18,
+                              ),
+                              onPressed: () => _deleteChat(c),
+                            ),
+                            onTap: () => _openChat(c),
                           ),
-                          trailing: IconButton(
-                            icon: const Icon(Icons.delete_outline, color: Color(0xFF8A8A96), size: 20),
-                            onPressed: () => _deleteChat(c),
-                          ),
-                          onTap: () => _openChat(c),
                         );
                       },
                     ),
             ),
-            const Divider(color: Color(0xFF26262C), height: 1),
-            ListTile(
-              leading: const Icon(Icons.memory, color: Color(0xFF8A8A96)),
-              title: const Text('Modelos locales', style: TextStyle(color: Colors.white)),
-              subtitle: Text(
-                installedCount == 0
-                    ? 'Ninguno instalado'
-                    : '$installedCount instalado${installedCount == 1 ? '' : 's'}',
-                style: const TextStyle(color: Color(0xFF8A8A96), fontSize: 12),
-              ),
-              trailing: const Icon(Icons.chevron_right, color: Color(0xFF8A8A96)),
-              onTap: _openModelSelector,
-            ),
-            ListTile(
-              leading: const Icon(Icons.tune, color: Color(0xFF8A8A96)),
-              title: const Text('Modo de respuesta', style: TextStyle(color: Colors.white)),
-              subtitle: const Text(
-                'Automático · Local · Nube',
-                style: TextStyle(color: Color(0xFF8A8A96), fontSize: 12),
-              ),
-              trailing: const Icon(Icons.chevron_right, color: Color(0xFF8A8A96)),
-              onTap: _openBackendSettings,
-            ),
-            const Divider(color: Color(0xFF26262C), height: 1),
+            const Divider(color: Color(0xFF222229), height: 1),
             Padding(
               padding: const EdgeInsets.all(12),
               child: InkWell(
@@ -954,15 +986,15 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF141417),
+                    color: const Color(0xFF121216),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFF26262C)),
+                    border: Border.all(color: const Color(0xFF222229)),
                   ),
                   child: Row(
                     children: [
                       CircleAvatar(
                         radius: 19,
-                        backgroundColor: const Color(0xFF1C1C21),
+                        backgroundColor: const Color(0xFF1C1C22),
                         backgroundImage:
                             picture.isNotEmpty ? NetworkImage(picture) : null,
                         child: picture.isEmpty
@@ -993,7 +1025,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             Text(
                               '$plan · $remaining/$limit hoy',
                               style: const TextStyle(
-                                color: Color(0xFF5EEAD4),
+                                color: Color(0xFF8E8E98),
                                 fontSize: 11.5,
                               ),
                             ),
@@ -1001,9 +1033,9 @@ class _ChatScreenState extends State<ChatScreen> {
                         ),
                       ),
                       const Icon(
-                        Icons.chevron_right_rounded,
-                        color: Color(0xFF8A8A96),
-                        size: 20,
+                        Icons.settings_outlined,
+                        color: Color(0xFF8E8E98),
+                        size: 19,
                       ),
                     ],
                   ),
@@ -1032,13 +1064,13 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _buildTopBar() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           IconButton(
-            icon: const Icon(Icons.add, color: Colors.white, size: 28),
-            onPressed: _newChat,
+            icon: const Icon(Icons.menu_rounded, color: Colors.white, size: 26),
+            onPressed: () => _scaffoldKey.currentState?.openDrawer(),
           ),
           Row(
             mainAxisSize: MainAxisSize.min,
@@ -1049,16 +1081,16 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(
-                    color: _autoRead ? const Color(0xFF1C1C21) : const Color(0xFF141417),
+                    color: _autoRead ? Colors.white : const Color(0xFF0C0C0F),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: _autoRead ? Colors.white54 : const Color(0xFF26262C),
+                      color: _autoRead ? Colors.white : const Color(0xFF222229),
                     ),
                   ),
                   child: Icon(
-                    _autoRead ? Icons.mic : Icons.mic_off,
-                    color: _autoRead ? Colors.white : const Color(0xFF8A8A96),
-                    size: 20,
+                    _autoRead ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                    color: _autoRead ? Colors.black : const Color(0xFF8E8E98),
+                    size: 19,
                   ),
                 ),
               ),
@@ -1069,22 +1101,27 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF141417),
+                    color: const Color(0xFF0C0C0F),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFF26262C)),
+                    border: Border.all(color: const Color(0xFF222229)),
                   ),
                   child: const Icon(
                     Icons.call_rounded,
-                    color: Color(0xFF5EEAD4),
-                    size: 20,
+                    color: Color(0xFFD4D4DC),
+                    size: 19,
                   ),
                 ),
               ),
             ],
           ),
           IconButton(
-            icon: const Icon(Icons.menu, color: Colors.white, size: 28),
-            onPressed: () => _scaffoldKey.currentState?.openEndDrawer(),
+            tooltip: 'Estilo de Orbit',
+            icon: const Icon(
+              Icons.blur_circular_rounded,
+              color: Colors.white,
+              size: 25,
+            ),
+            onPressed: _openOrbStyle,
           ),
         ],
       ),
@@ -1099,12 +1136,16 @@ class _ChatScreenState extends State<ChatScreen> {
         children: [
           Text(
             '¿En qué te ayudo?',
-            style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 26,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           SizedBox(height: 8),
           Text(
             'Toca al personaje para jugar o escribe abajo',
-            style: TextStyle(color: Color(0xFF8A8A96), fontSize: 15),
+            style: TextStyle(color: Color(0xFF8E8E98), fontSize: 15),
           ),
         ],
       ),
@@ -1117,19 +1158,21 @@ class _ChatScreenState extends State<ChatScreen> {
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF141417),
+        color: const Color(0xFF0C0C0F),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF26262C)),
+        border: Border.all(color: const Color(0xFF222229)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.hourglass_empty_rounded, color: Color(0xFF5EEAD4), size: 18),
+              const Icon(Icons.hourglass_empty_rounded, color: Colors.white, size: 18),
               const SizedBox(width: 8),
               Text(
-                isFree ? 'Has alcanzado tu límite gratuito' : 'Límite de solicitudes alcanzado',
+                isFree
+                    ? 'Has alcanzado tu límite gratuito'
+                    : 'Límite de solicitudes alcanzado',
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 14.5,
@@ -1143,15 +1186,16 @@ class _ChatScreenState extends State<ChatScreen> {
             isFree
                 ? 'Tus solicitudes gratuitas diarias se renuevan $resetText. También puedes mejorar tu plan para continuar al instante.'
                 : 'Tu cuota actual se renueva $resetText.',
-            style: const TextStyle(color: Color(0xFFD4D4D8), fontSize: 13.5, height: 1.4),
+            style: const TextStyle(color: Color(0xFFD4D4DC), fontSize: 13.5, height: 1.4),
           ),
           const SizedBox(height: 12),
           SizedBox(
             height: 36,
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF5EEAD4),
-                foregroundColor: const Color(0xFF09090B),
+                backgroundColor: Colors.white,
+                foregroundColor: Colors.black,
+                elevation: 0,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
               ),
@@ -1204,9 +1248,9 @@ class _ChatScreenState extends State<ChatScreen> {
             margin: const EdgeInsets.only(bottom: 16),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: isUser ? const Color(0xFF1C1C21) : Colors.transparent,
+              color: isUser ? const Color(0xFF15151A) : Colors.transparent,
               borderRadius: BorderRadius.circular(20),
-              border: isUser ? Border.all(color: const Color(0xFF26262C)) : null,
+              border: isUser ? Border.all(color: const Color(0xFF222229)) : null,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1231,11 +1275,11 @@ class _ChatScreenState extends State<ChatScreen> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.copy_rounded, color: Color(0xFF8A8A96), size: 15),
+                              Icon(Icons.copy_rounded, color: Color(0xFF8E8E98), size: 15),
                               SizedBox(width: 4),
                               Text(
                                 'Copiar',
-                                style: TextStyle(color: Color(0xFF8A8A96), fontSize: 12),
+                                style: TextStyle(color: Color(0xFF8E8E98), fontSize: 12),
                               ),
                             ],
                           ),
@@ -1250,11 +1294,11 @@ class _ChatScreenState extends State<ChatScreen> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.volume_up_rounded, color: Color(0xFF8A8A96), size: 16),
+                              Icon(Icons.volume_up_rounded, color: Color(0xFF8E8E98), size: 16),
                               SizedBox(width: 4),
                               Text(
                                 'Escuchar',
-                                style: TextStyle(color: Color(0xFF8A8A96), fontSize: 12),
+                                style: TextStyle(color: Color(0xFF8E8E98), fontSize: 12),
                               ),
                             ],
                           ),
@@ -1278,12 +1322,12 @@ class _ChatScreenState extends State<ChatScreen> {
         key: _composerKey,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         decoration: BoxDecoration(
-          color: const Color(0xFF141417),
+          color: const Color(0xFF0C0C0F),
           borderRadius: BorderRadius.circular(30),
-          border: Border.all(color: const Color(0xFF26262C)),
+          border: Border.all(color: const Color(0xFF222229)),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.2),
+              color: Colors.black.withOpacity(0.25),
               blurRadius: 10,
               offset: const Offset(0, 4),
             )
@@ -1293,8 +1337,8 @@ class _ChatScreenState extends State<ChatScreen> {
           children: [
             IconButton(
               icon: Icon(
-                _listening ? Icons.stop_circle : Icons.mic,
-                color: _listening ? Colors.white : const Color(0xFF8A8A96),
+                _listening ? Icons.stop_circle_rounded : Icons.mic_rounded,
+                color: _listening ? Colors.white : const Color(0xFF8E8E98),
               ),
               onPressed: _toggleMic,
             ),
@@ -1304,7 +1348,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 style: const TextStyle(color: Colors.white),
                 decoration: const InputDecoration(
                   hintText: 'Escribe un mensaje',
-                  hintStyle: TextStyle(color: Color(0xFF8A8A96)),
+                  hintStyle: TextStyle(color: Color(0xFF8E8E98)),
                   border: InputBorder.none,
                   isDense: true,
                 ),
@@ -1316,12 +1360,12 @@ class _ChatScreenState extends State<ChatScreen> {
               constraints: const BoxConstraints(maxWidth: 110),
               child: TextButton.icon(
                 onPressed: _pickVoice,
-                icon: const Icon(Icons.volume_up, color: Color(0xFF8A8A96), size: 18),
+                icon: const Icon(Icons.volume_up_rounded, color: Color(0xFF8E8E98), size: 18),
                 label: Text(
                   VoiceService.voice.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Color(0xFF8A8A96), fontSize: 13),
+                  style: const TextStyle(color: Color(0xFF8E8E98), fontSize: 13),
                 ),
               ),
             ),
@@ -1331,7 +1375,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 shape: BoxShape.circle,
               ),
               child: IconButton(
-                icon: const Icon(Icons.arrow_upward, color: Colors.black, size: 20),
+                icon: const Icon(Icons.arrow_upward_rounded, color: Colors.black, size: 20),
                 onPressed: _sendMessage,
               ),
             ),
@@ -1372,7 +1416,7 @@ class _ThinkingIndicatorState extends State<_ThinkingIndicator>
           turns: _controller,
           child: const Icon(
             Icons.auto_awesome,
-            color: Color(0xFF8A8A96),
+            color: Color(0xFF8E8E98),
             size: 16,
           ),
         ),
@@ -1380,7 +1424,7 @@ class _ThinkingIndicatorState extends State<_ThinkingIndicator>
         Text(
           widget.text,
           style: const TextStyle(
-            color: Color(0xFF8A8A96),
+            color: Color(0xFF8E8E98),
             fontSize: 14,
             fontWeight: FontWeight.w500,
           ),
