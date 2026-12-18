@@ -104,7 +104,7 @@ class _OverlayScreenState extends State<OverlayScreen> {
       await prefs.reload();
       _bestScore = prefs.getInt('orbit_overlay_best_score') ?? 0;
       _lastStyleRaw = prefs.getString('orbit_active_style_json') ?? '';
-      await OrbStyleStore.init();
+      await OrbStyleStore.init(force: true);
       if (mounted) {
         setState(() {});
       }
@@ -118,7 +118,7 @@ class _OverlayScreenState extends State<OverlayScreen> {
       final raw = prefs.getString('orbit_active_style_json') ?? '';
       if (raw != _lastStyleRaw) {
         _lastStyleRaw = raw;
-        await OrbStyleStore.init();
+        await OrbStyleStore.init(force: true);
         if (mounted) {
           setState(() {});
           _orb.play('surprised');
@@ -133,7 +133,7 @@ class _OverlayScreenState extends State<OverlayScreen> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload();
       _lastStyleRaw = prefs.getString('orbit_active_style_json') ?? '';
-      await OrbStyleStore.init();
+      await OrbStyleStore.init(force: true);
       if (mounted) {
         setState(() {});
       }
@@ -600,18 +600,19 @@ class _OverlayScreenState extends State<OverlayScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final orbAreaHeight = _showTools ? 145.0 : double.infinity;
-
     return Material(
       color: Colors.transparent,
       child: Column(
         children: [
-          SizedBox(
-            height: _showTools ? 150 : null,
-            child: _showTools
-                ? _buildOrbStage(130)
-                : Expanded(child: _buildOrbStage(null)),
-          ),
+          if (_showTools)
+            SizedBox(
+              height: 150,
+              child: _buildOrbStage(130),
+            )
+          else
+            Expanded(
+              child: _buildOrbStage(null),
+            ),
           if (_showTools)
             Expanded(
               child: Container(
