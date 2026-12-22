@@ -1,7 +1,7 @@
+
 package com.tuapp.asistente
 
 import com.tuapp.asistente.actions.HardwareActions
-import com.tuapp.asistente.actions.LlamaBridge
 import com.tuapp.asistente.actions.ModelDownloader
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -10,7 +10,6 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
 
-    private val llamaBridge = LlamaBridge()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -60,6 +59,7 @@ class MainActivity : FlutterActivity() {
 
         EventChannel(messenger, "orbit/download_events").setStreamHandler(ModelDownloader)
 
+        val llamaBridge = (application as MainApplication).llamaBridge
         MethodChannel(messenger, "orbit/llm").setMethodCallHandler(llamaBridge)
         EventChannel(messenger, "orbit/llm_events").setStreamHandler(llamaBridge)
     }
