@@ -1,3 +1,4 @@
+
 package com.tuapp.asistente
 
 import android.app.assist.AssistStructure
@@ -17,6 +18,7 @@ import android.util.Log
 import android.view.WindowManager
 import com.tuapp.asistente.actions.AppActions
 import com.tuapp.asistente.actions.CommsActions
+import com.tuapp.asistente.actions.HardwareActions
 import com.tuapp.asistente.actions.MediaActions
 import com.tuapp.asistente.actions.SystemActions
 import io.flutter.embedding.android.FlutterActivity
@@ -24,6 +26,7 @@ import io.flutter.embedding.android.FlutterActivityLaunchConfigs.BackgroundMode
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineGroup
 import io.flutter.embedding.engine.dart.DartExecutor
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.lang.ref.WeakReference
 import java.util.Locale
@@ -417,7 +420,20 @@ class OrbitAssistActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         OrbitBridge.register(this, flutterEngine)
 
-        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "orbit/assistant")
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+
+        MethodChannel(messenger, "orbit/hardware").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getInfo" -> result.success(HardwareActions.getHardwareInfo(this))
+                else -> result.notImplemented()
+            }
+        }
+
+        val llamaBridge = (application as MainApplication).llamaBridge
+        MethodChannel(messenger, "orbit/llm").setMethodCallHandler(llamaBridge)
+        EventChannel(messenger, "orbit/llm_events").setStreamHandler(llamaBridge)
+
+        val channel = MethodChannel(messenger, "orbit/assistant")
         assistChannel = channel
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
