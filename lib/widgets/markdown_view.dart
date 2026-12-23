@@ -13,6 +13,18 @@ String normalizeAiText(String raw) {
   return t.trim();
 }
 
+class _MessagePart {
+  final String value;
+  final bool isImage;
+  final bool isLocal;
+
+  const _MessagePart({
+    required this.value,
+    this.isImage = false,
+    this.isLocal = false,
+  });
+}
+
 class AiMarkdown extends StatelessWidget {
   final String text;
   const AiMarkdown(this.text, {super.key});
@@ -22,6 +34,55 @@ class AiMarkdown extends StatelessWidget {
   static const Color _text = Color(0xFFECECF1);
   static const Color _muted = Color(0xFFB5B5C0);
 
+  static final RegExp _imagePattern = RegExp(
+    r'!\[[^\]]*\]\(((?:file://|https?://)[^)\s]+)\)|\[((?:file://[^\]]+|https?://[^\]]+\.(?:jpg|jpeg|png|webp|gif)(?:\?[^\]]*)?))\]',
+    caseSensitive: false,
+  );
+
+  List<_MessagePart> _splitParts(String input) {
+    final parts = <_MessagePart>[];
+    int lastEnd = 0;
+
+    for (final match in _imagePattern.allMatches(input)) {
+      if (match.start > lastEnd) {
+        final before = input.substring(lastEnd, match.start).trim();
+        if (before.isNotEmpty) {
+          parts.add(_MessagePart(value: before));
+        }
+      }
+      final rawUrl = (match.group(1) ?? match.group(2) ?? '').trim();
+      if (rawUrl.isNotEmpty) {
+        final isLocal = rawUrl.toLowerCase().startsWith('file://');
+        parts.add(_MessagePart(
+          value: rawUrl,
+          isImage: true,
+          isLocal: isLocal,
+        ));
+      }
+      lastEnd = match.end;
+    }
+
+    if (lastEnd < input.length) {
+      final after = input.substring(lastEnd).trim();
+      if (after.isNotEmpty) {
+        parts.add(_MessagePart(value: after));
+      }
+    }
+
+    if (parts.isEmpty) {
+      parts.add(_MessagePart(value: input));
+    }
+    return parts;
+  }
+
+  File _fileFromUrl(String rawUrl) {
+    final uri = Uri.tryParse(rawUrl);
+    if (uri != null && uri.scheme == 'file') {
+      return File(uri.toFilePath());
+    }
+    return File(rawUrl.replaceFirst(RegExp(r'^file://'), ''));
+  }
+
   Future<void> _open(String? href) async {
     final uri = Uri.tryParse(href ?? '');
     if (uri == null) return;
@@ -30,7 +91,7 @@ class AiMarkdown extends StatelessWidget {
     } catch (_) {}
   }
 
-  void _openPhotoViewer(BuildContext context, File file) {
+  void _openViewer(BuildContext context, {File? file, String? networkUrl}) {
     showDialog(
       context: context,
       barrierColor: Colors.black.withOpacity(0.92),
@@ -44,10 +105,9 @@ class AiMarkdown extends StatelessWidget {
                 child: InteractiveViewer(
                   minScale: 0.8,
                   maxScale: 4.0,
-                  child: Image.file(
-                    file,
-                    fit: BoxFit.contain,
-                  ),
+                  child: file != null
+                      ? Image.file(file, fit: BoxFit.contain)
+                      : Image.network(networkUrl ?? '', fit: BoxFit.contain),
                 ),
               ),
               SafeArea(
@@ -73,8 +133,73 @@ class AiMarkdown extends StatelessWidget {
     );
   }
 
+  Widget _buildImageCard(BuildContext context, _MessagePart part) {
+    final file = part.isLocal ? _fileFromUrl(part.value) : null;
+    final url = part.isLocal ? null : part.value;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: GestureDetector(
+        onTap: () => _openViewer(context, file: file, networkUrl: url),
+        child: Container(
+          constraints: const BoxConstraints(maxHeight: 300),
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: const Color(0xFF141522),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: const Color(0xFF7C6BFF).withOpacity(0.45),
+              width: 1.2,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: file != null
+              ? Image.file(
+                  file,
+                  fit: BoxFit.cover,
+                  width: double.infinity,
+                  errorBuilder: (context, error, stack) => const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: Text(
+                      'No se pudo mostrar la foto local',
+                      style: TextStyle(color: _muted, fontSize: 14),
+                    ),
+                  ),
+                )
+              : Image.network(
+                  url ?? '',
+                  fit: BoxFit.cover,
+                  width: double.infinity,
+                  loadingBuilder: (context, child, progress) {
+                    if (progress == null) return child;
+                    return const SizedBox(
+                      height: 180,
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Color(0xFF22D3EE),
+                        ),
+                      ),
+                    );
+                  },
+                  errorBuilder: (context, error, stack) => const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: Text(
+                      'No se pudo cargar la imagen',
+                      style: TextStyle(color: _muted, fontSize: 14),
+                    ),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final normalized = normalizeAiText(text);
+    final parts = _splitParts(normalized);
+
     const base = TextStyle(color: _text, fontSize: 16, height: 1.55);
     final sheet = MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
       p: base,
@@ -124,63 +249,37 @@ class AiMarkdown extends StatelessWidget {
       tableCellsPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     );
 
-    return MarkdownBody(
-      data: normalizeAiText(text),
-      selectable: true,
-      softLineBreak: true,
-      fitContent: false,
-      extensionSet: md.ExtensionSet.gitHubFlavored,
-      styleSheet: sheet,
-      builders: {'code': CodeBlockBuilder()},
-      onTapLink: (t, href, title) => _open(href),
-      imageBuilder: (uri, title, alt) {
-        if (uri.scheme == 'file') {
-          final file = File(uri.toFilePath());
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: GestureDetector(
-              onTap: () => _openPhotoViewer(context, file),
-              child: Container(
-                constraints: const BoxConstraints(maxHeight: 280),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: const Color(0xFF7C6BFF).withOpacity(0.42),
-                    width: 1.2,
-                  ),
+    if (parts.length == 1 && !parts.first.isImage) {
+      return MarkdownBody(
+        data: parts.first.value,
+        selectable: true,
+        softLineBreak: true,
+        fitContent: false,
+        extensionSet: md.ExtensionSet.gitHubFlavored,
+        styleSheet: sheet,
+        builders: {'code': CodeBlockBuilder()},
+        onTapLink: (t, href, title) => _open(href),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final part in parts)
+          part.isImage
+              ? _buildImageCard(context, part)
+              : MarkdownBody(
+                  data: part.value,
+                  selectable: true,
+                  softLineBreak: true,
+                  fitContent: false,
+                  extensionSet: md.ExtensionSet.gitHubFlavored,
+                  styleSheet: sheet,
+                  builders: {'code': CodeBlockBuilder()},
+                  onTapLink: (t, href, title) => _open(href),
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: Image.file(
-                  file,
-                  fit: BoxFit.cover,
-                  width: double.infinity,
-                  errorBuilder: (context, error, stack) => Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      alt ?? 'No se pudo mostrar la foto',
-                      style: const TextStyle(color: _muted, fontSize: 14),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-        }
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: Image.network(
-              uri.toString(),
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stack) => Text(
-                alt ?? 'Imagen',
-                style: const TextStyle(color: _muted, fontSize: 14),
-              ),
-            ),
-          ),
-        );
-      },
+      ],
     );
   }
 }
