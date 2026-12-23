@@ -1,4 +1,3 @@
-
 package com.tuapp.asistente
 
 import android.app.assist.AssistStructure
@@ -31,6 +30,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.lang.ref.WeakReference
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 object AssistBridge {
     @Volatile var screenContext: String = ""
@@ -287,6 +287,17 @@ object OrbitBridge {
                     val lens = call.argument<String>("lens") ?: "back"
                     val flash = call.argument<Boolean>("flash") ?: false
                     result.success(SystemActions.takePhoto(context, lens, flash))
+                }
+                "takePhotoWithPath" -> {
+                    val lens = call.argument<String>("lens") ?: "back"
+                    val flash = call.argument<Boolean>("flash") ?: false
+                    val replied = AtomicBoolean(false)
+                    val handler = Handler(Looper.getMainLooper())
+                    SystemActions.takePhotoForPath(context, lens, flash) { path ->
+                        if (replied.compareAndSet(false, true)) {
+                            handler.post { result.success(path) }
+                        }
+                    }
                 }
                 "toggleWifi" -> {
                     val enabled = call.argument<Boolean>("enabled")
