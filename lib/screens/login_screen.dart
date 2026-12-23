@@ -1,4 +1,3 @@
-
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
@@ -15,20 +14,20 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin {
-  static const _orbitViolet = Color(0xFF7C6BFF);
-  static const _orbitCyan = Color(0xFF22D3EE);
-  static const _orbitMagenta = Color(0xFFC084FC);
+  static const _cardBg = Color(0xFF0F0F12);
+  static const _border = Color(0xFF26262C);
+  static const _muted = Color(0xFF8A8A96);
 
   final OrbController _orb = OrbController();
 
   late final AnimationController _galaxyController = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 26),
+    duration: const Duration(seconds: 30),
   )..repeat();
 
   late final AnimationController _ringController = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 10),
+    duration: const Duration(seconds: 12),
   )..repeat();
 
   late final AnimationController _pulseController = AnimationController(
@@ -63,7 +62,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(e.toString().replaceFirst('Exception: ', '')),
-          backgroundColor: const Color(0xFF1E1F38),
+          backgroundColor: const Color(0xFF1F1F24),
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
@@ -80,7 +79,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF04050C),
+      backgroundColor: Colors.black,
       body: Stack(
         children: [
           Positioned.fill(
@@ -90,12 +89,9 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                 final t = _galaxyController.value * 2 * math.pi;
                 final p = _pulseController.value;
                 return CustomPaint(
-                  painter: _GalaxyBackgroundPainter(
+                  painter: _MonoGalaxyPainter(
                     phase: t,
                     pulse: p,
-                    violet: _orbitViolet,
-                    cyan: _orbitCyan,
-                    magenta: _orbitMagenta,
                   ),
                 );
               },
@@ -107,258 +103,178 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
                 child: Container(
                   width: double.infinity,
-                  constraints: const BoxConstraints(maxWidth: 390),
-                  padding: const EdgeInsets.all(1.4),
+                  constraints: const BoxConstraints(maxWidth: 380),
+                  padding: const EdgeInsets.fromLTRB(28, 38, 28, 32),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(32),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        _orbitViolet.withOpacity(0.68),
-                        _orbitCyan.withOpacity(0.42),
-                        _orbitMagenta.withOpacity(0.46),
-                        _orbitViolet.withOpacity(0.22),
-                      ],
+                    color: _cardBg.withOpacity(0.92),
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(
+                      color: Colors.white.withOpacity(0.09),
+                      width: 1,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: _orbitViolet.withOpacity(0.24),
-                        blurRadius: 42,
-                        spreadRadius: 2,
-                        offset: const Offset(0, 14),
-                      ),
-                      BoxShadow(
-                        color: _orbitCyan.withOpacity(0.12),
-                        blurRadius: 30,
-                        offset: const Offset(0, -6),
+                        color: Colors.black.withOpacity(0.70),
+                        blurRadius: 36,
+                        offset: const Offset(0, 18),
                       ),
                     ],
                   ),
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(28, 36, 28, 32),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(31),
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          const Color(0xFF101228).withOpacity(0.86),
-                          const Color(0xFF0A0B18).withOpacity(0.92),
-                          const Color(0xFF0E0922).withOpacity(0.90),
-                        ],
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        GestureDetector(
-                          onTap: () => _orb.play('happy', ms: 1200),
-                          child: SizedBox(
-                            width: 148,
-                            height: 148,
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                AnimatedBuilder(
-                                  animation: _pulseController,
-                                  builder: (context, _) {
-                                    final glow = 0.22 + (_pulseController.value * 0.16);
-                                    return Container(
-                                      width: 122,
-                                      height: 122,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        gradient: RadialGradient(
-                                          colors: [
-                                            _orbitViolet.withOpacity(glow),
-                                            _orbitCyan.withOpacity(glow * 0.55),
-                                            Colors.transparent,
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                                AnimatedBuilder(
-                                  animation: _ringController,
-                                  builder: (context, _) {
-                                    return CustomPaint(
-                                      size: const Size(146, 146),
-                                      painter: _OrbitalHaloPainter(
-                                        progress: _ringController.value,
-                                        cyan: _orbitCyan,
-                                        violet: _orbitViolet,
-                                        magenta: _orbitMagenta,
-                                      ),
-                                    );
-                                  },
-                                ),
-                                RepaintBoundary(
-                                  child: OrbWidget(
-                                    size: 92,
-                                    controller: _orb,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(20),
-                            color: _orbitViolet.withOpacity(0.14),
-                            border: Border.all(
-                              color: _orbitCyan.withOpacity(0.30),
-                              width: 1,
-                            ),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      GestureDetector(
+                        onTap: () => _orb.play('happy', ms: 1200),
+                        child: SizedBox(
+                          width: 148,
+                          height: 148,
+                          child: Stack(
+                            alignment: Alignment.center,
                             children: [
-                              Icon(
-                                Icons.auto_awesome_rounded,
-                                size: 13,
-                                color: _orbitCyan,
-                              ),
-                              SizedBox(width: 6),
-                              Text(
-                                'ASISTENTE INTELIGENTE',
-                                style: TextStyle(
-                                  color: Color(0xFFD6DCFF),
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 1.2,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        ShaderMask(
-                          shaderCallback: (bounds) => const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              Colors.white,
-                              Color(0xFFD0C7FF),
-                              _orbitCyan,
-                            ],
-                          ).createShader(bounds),
-                          child: const Text(
-                            'Bienvenido a Orbit',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 27,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.6,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          'Conecta tu cuenta de Google para sincronizar tus conversaciones y usar Orbit en todo tu dispositivo.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: const Color(0xFFC4C9E6).withOpacity(0.76),
-                            fontSize: 13.5,
-                            height: 1.45,
-                          ),
-                        ),
-                        const SizedBox(height: 30),
-                        Container(
-                          width: double.infinity,
-                          height: 54,
-                          padding: const EdgeInsets.all(1.2),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(18),
-                            gradient: LinearGradient(
-                              colors: [
-                                _orbitViolet.withOpacity(0.70),
-                                _orbitCyan.withOpacity(0.60),
-                                _orbitMagenta.withOpacity(0.55),
-                              ],
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: _orbitViolet.withOpacity(0.28),
-                                blurRadius: 18,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
-                          ),
-                          child: Material(
-                            color: const Color(0xFF151830),
-                            borderRadius: BorderRadius.circular(17),
-                            child: InkWell(
-                              onTap: _isLoading ? null : _handleGoogleSignIn,
-                              borderRadius: BorderRadius.circular(17),
-                              splashColor: _orbitCyan.withOpacity(0.18),
-                              highlightColor: _orbitViolet.withOpacity(0.14),
-                              child: Center(
-                                child: _isLoading
-                                    ? const SizedBox(
-                                        width: 22,
-                                        height: 22,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2.2,
-                                          valueColor:
-                                              AlwaysStoppedAnimation<Color>(
-                                            _orbitCyan,
-                                          ),
-                                        ),
-                                      )
-                                    : const Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          CustomPaint(
-                                            size: Size(20, 20),
-                                            painter: _GoogleLogoPainter(),
-                                          ),
-                                          SizedBox(width: 12),
-                                          Text(
-                                            'Continuar con Google',
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 15.5,
-                                              fontWeight: FontWeight.w600,
-                                              letterSpacing: -0.1,
-                                            ),
-                                          ),
+                              AnimatedBuilder(
+                                animation: _pulseController,
+                                builder: (context, _) {
+                                  final glow = 0.06 + (_pulseController.value * 0.07);
+                                  return Container(
+                                    width: 120,
+                                    height: 120,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      gradient: RadialGradient(
+                                        colors: [
+                                          Colors.white.withOpacity(glow),
+                                          Colors.transparent,
                                         ],
                                       ),
+                                    ),
+                                  );
+                                },
                               ),
+                              AnimatedBuilder(
+                                animation: _ringController,
+                                builder: (context, _) {
+                                  return CustomPaint(
+                                    size: const Size(146, 146),
+                                    painter: _MonoHaloPainter(
+                                      progress: _ringController.value,
+                                    ),
+                                  );
+                                },
+                              ),
+                              RepaintBoundary(
+                                child: OrbWidget(
+                                  size: 92,
+                                  controller: _orb,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          color: const Color(0xFF18181D),
+                          border: Border.all(color: _border),
+                        ),
+                        child: const Text(
+                          'ASISTENTE PERSONAL',
+                          style: TextStyle(
+                            color: _muted,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.3,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Bienvenido a Orbit',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.4,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Inicia sesión con Google para sincronizar tus chats y usar Orbit en tu dispositivo.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: _muted,
+                          fontSize: 13.5,
+                          height: 1.45,
+                        ),
+                      ),
+                      const SizedBox(height: 28),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 52,
+                        child: Material(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          child: InkWell(
+                            onTap: _isLoading ? null : _handleGoogleSignIn,
+                            borderRadius: BorderRadius.circular(16),
+                            child: Center(
+                              child: _isLoading
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.black,
+                                      ),
+                                    )
+                                  : const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        CustomPaint(
+                                          size: Size(19, 19),
+                                          painter: _GoogleLogoPainter(),
+                                        ),
+                                        SizedBox(width: 11),
+                                        Text(
+                                          'Continuar con Google',
+                                          style: TextStyle(
+                                            color: Colors.black,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                             ),
                           ),
                         ),
-                        const SizedBox(height: 18),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.lock_outline_rounded,
-                              size: 13,
-                              color: Colors.white.withOpacity(0.40),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.lock_outline_rounded,
+                            size: 13,
+                            color: Colors.white.withOpacity(0.32),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Acceso seguro con Google',
+                            style: TextStyle(
+                              color: Colors.white.withOpacity(0.36),
+                              fontSize: 11.5,
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Acceso seguro con Google',
-                              style: TextStyle(
-                                color: Colors.white.withOpacity(0.44),
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -370,19 +286,13 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
   }
 }
 
-class _GalaxyBackgroundPainter extends CustomPainter {
+class _MonoGalaxyPainter extends CustomPainter {
   final double phase;
   final double pulse;
-  final Color violet;
-  final Color cyan;
-  final Color magenta;
 
-  const _GalaxyBackgroundPainter({
+  const _MonoGalaxyPainter({
     required this.phase,
     required this.pulse,
-    required this.violet,
-    required this.cyan,
-    required this.magenta,
   });
 
   @override
@@ -391,60 +301,51 @@ class _GalaxyBackgroundPainter extends CustomPainter {
 
     final basePaint = Paint()
       ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
         colors: [
-          Color(0xFF03040A),
-          Color(0xFF080A1C),
-          Color(0xFF100826),
-          Color(0xFF050712),
+          Color(0xFF000000),
+          Color(0xFF07070A),
+          Color(0xFF0E0E13),
+          Color(0xFF040406),
         ],
       ).createShader(rect);
     canvas.drawRect(rect, basePaint);
 
-    _drawNebula(
+    _drawGlow(
       canvas,
       Offset(
-        size.width * (0.20 + 0.08 * math.cos(phase)),
-        size.height * (0.18 + 0.06 * math.sin(phase)),
+        size.width * (0.28 + 0.06 * math.cos(phase)),
+        size.height * (0.22 + 0.04 * math.sin(phase)),
       ),
-      size.width * (0.68 + 0.06 * pulse),
-      violet.withOpacity(0.24),
+      size.width * (0.65 + 0.05 * pulse),
+      0.06,
     );
 
-    _drawNebula(
+    _drawGlow(
       canvas,
       Offset(
-        size.width * (0.84 + 0.07 * math.sin(phase + 1.2)),
-        size.height * (0.30 + 0.08 * math.cos(phase * 0.8)),
+        size.width * (0.72 + 0.06 * math.sin(phase)),
+        size.height * (0.78 + 0.04 * math.cos(phase)),
       ),
-      size.width * (0.60 + 0.05 * (1 - pulse)),
-      cyan.withOpacity(0.18),
-    );
-
-    _drawNebula(
-      canvas,
-      Offset(
-        size.width * (0.50 + 0.10 * math.cos(phase + 2.4)),
-        size.height * (0.86 + 0.05 * math.sin(phase * 1.1)),
-      ),
-      size.width * (0.76 + 0.05 * pulse),
-      magenta.withOpacity(0.18),
+      size.width * (0.60 + 0.04 * (1 - pulse)),
+      0.05,
     );
 
     final ringPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0
       ..color = Colors.white.withOpacity(0.04);
-    final center = Offset(size.width * 0.5, size.height * 0.45);
+
+    final center = Offset(size.width * 0.5, size.height * 0.46);
     canvas.save();
     canvas.translate(center.dx, center.dy);
-    canvas.rotate(-0.32 + math.sin(phase) * 0.04);
+    canvas.rotate(-0.32 + math.sin(phase) * 0.03);
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset.zero,
-        width: size.width * 1.32,
-        height: size.width * 0.46,
+        width: size.width * 1.28,
+        height: size.width * 0.44,
       ),
       ringPaint,
     );
@@ -452,59 +353,49 @@ class _GalaxyBackgroundPainter extends CustomPainter {
 
     canvas.save();
     canvas.translate(center.dx, center.dy);
-    canvas.rotate(0.45 + math.cos(phase) * 0.03);
+    canvas.rotate(0.48 + math.cos(phase) * 0.03);
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset.zero,
-        width: size.width * 1.56,
-        height: size.width * 0.58,
+        width: size.width * 1.52,
+        height: size.width * 0.56,
       ),
-      ringPaint..color = cyan.withOpacity(0.045),
+      ringPaint..color = Colors.white.withOpacity(0.025),
     );
     canvas.restore();
 
     final random = math.Random(42);
     final starPaint = Paint();
-    for (int i = 0; i < 120; i++) {
+    for (int i = 0; i < 110; i++) {
       final baseX = random.nextDouble();
       final baseY = random.nextDouble();
-      final speed = 0.008 + random.nextDouble() * 0.025;
+      final speed = 0.006 + random.nextDouble() * 0.020;
       final twinkleOffset = random.nextDouble() * 2 * math.pi;
-      final radius = 0.45 + random.nextDouble() * 1.45;
-      final tier = i % 3;
+      final radius = 0.45 + random.nextDouble() * 1.25;
 
       final dx = ((baseX + (phase / (2 * math.pi)) * speed) % 1.0) * size.width;
       final dy =
-          ((baseY - (phase / (2 * math.pi)) * (speed * 0.5)) % 1.0) * size.height;
+          ((baseY - (phase / (2 * math.pi)) * (speed * 0.45)) % 1.0) * size.height;
 
       final twinkle = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(phase * 3 + twinkleOffset));
-      final color = tier == 0
-          ? Colors.white
-          : (tier == 1 ? const Color(0xFFB8E9FF) : const Color(0xFFE0C8FF));
-
-      starPaint.color = color.withOpacity((0.18 + 0.68 * twinkle).clamp(0.0, 1.0));
+      starPaint.color =
+          Colors.white.withOpacity((0.10 + 0.48 * twinkle).clamp(0.0, 1.0));
       canvas.drawCircle(Offset(dx, dy), radius, starPaint);
-
-      if (radius > 1.55) {
-        starPaint.color = color.withOpacity(0.16 * twinkle);
-        canvas.drawCircle(Offset(dx, dy), radius * 2.8, starPaint);
-      }
     }
 
     final shootProgress = (phase / (2 * math.pi)) * 2.0;
-    if (shootProgress < 0.35) {
-      final p = shootProgress / 0.35;
-      final sx = size.width * (0.12 + 0.72 * p);
-      final sy = size.height * (0.10 + 0.24 * p);
-      final tail = Offset(sx - 68, sy - 22);
-      final alpha = math.sin(p * math.pi) * 0.65;
+    if (shootProgress < 0.30) {
+      final p = shootProgress / 0.30;
+      final sx = size.width * (0.14 + 0.70 * p);
+      final sy = size.height * (0.12 + 0.22 * p);
+      final tail = Offset(sx - 60, sy - 19);
+      final alpha = math.sin(p * math.pi) * 0.35;
       final shootPaint = Paint()
-        ..strokeWidth = 1.6
+        ..strokeWidth = 1.3
         ..strokeCap = StrokeCap.round
         ..shader = LinearGradient(
           colors: [
             Colors.transparent,
-            cyan.withOpacity(alpha * 0.6),
             Colors.white.withOpacity(alpha),
           ],
         ).createShader(Rect.fromPoints(tail, Offset(sx, sy)));
@@ -512,13 +403,12 @@ class _GalaxyBackgroundPainter extends CustomPainter {
     }
   }
 
-  void _drawNebula(Canvas canvas, Offset center, double radius, Color color) {
+  void _drawGlow(Canvas canvas, Offset center, double radius, double alpha) {
     final rect = Rect.fromCircle(center: center, radius: radius);
     final paint = Paint()
       ..shader = RadialGradient(
         colors: [
-          color,
-          color.withOpacity(color.opacity * 0.38),
+          Colors.white.withOpacity(alpha),
           Colors.transparent,
         ],
       ).createShader(rect);
@@ -526,22 +416,16 @@ class _GalaxyBackgroundPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _GalaxyBackgroundPainter oldDelegate) {
+  bool shouldRepaint(covariant _MonoGalaxyPainter oldDelegate) {
     return oldDelegate.phase != phase || oldDelegate.pulse != pulse;
   }
 }
 
-class _OrbitalHaloPainter extends CustomPainter {
+class _MonoHaloPainter extends CustomPainter {
   final double progress;
-  final Color cyan;
-  final Color violet;
-  final Color magenta;
 
-  const _OrbitalHaloPainter({
+  const _MonoHaloPainter({
     required this.progress,
-    required this.cyan,
-    required this.violet,
-    required this.magenta,
   });
 
   @override
@@ -552,49 +436,44 @@ class _OrbitalHaloPainter extends CustomPainter {
     canvas.save();
     canvas.translate(center.dx, center.dy);
     canvas.rotate(-0.34);
-    final rect1 = Rect.fromCenter(center: Offset.zero, width: 136, height: 56);
+    final rect1 = Rect.fromCenter(center: Offset.zero, width: 136, height: 54);
     final paint1 = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..shader = SweepGradient(
-        colors: [
-          cyan.withOpacity(0.85),
-          violet.withOpacity(0.22),
-          magenta.withOpacity(0.75),
-          cyan.withOpacity(0.85),
-        ],
-        transform: GradientRotation(angle),
-      ).createShader(rect1);
+      ..strokeWidth = 1.3
+      ..color = Colors.white.withOpacity(0.18);
     canvas.drawOval(rect1, paint1);
 
     final px1 = (rect1.width / 2) * math.cos(angle);
     final py1 = (rect1.height / 2) * math.sin(angle);
-    canvas.drawCircle(Offset(px1, py1), 3.4, Paint()..color = cyan);
     canvas.drawCircle(
       Offset(px1, py1),
-      7.0,
-      Paint()..color = cyan.withOpacity(0.26),
+      2.8,
+      Paint()..color = Colors.white.withOpacity(0.88),
     );
     canvas.restore();
 
     canvas.save();
     canvas.translate(center.dx, center.dy);
     canvas.rotate(0.58);
-    final rect2 = Rect.fromCenter(center: Offset.zero, width: 124, height: 42);
+    final rect2 = Rect.fromCenter(center: Offset.zero, width: 122, height: 40);
     final paint2 = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.1
-      ..color = violet.withOpacity(0.36);
+      ..strokeWidth = 1.0
+      ..color = Colors.white.withOpacity(0.09);
     canvas.drawOval(rect2, paint2);
 
     final px2 = (rect2.width / 2) * math.cos(-angle + 1.8);
     final py2 = (rect2.height / 2) * math.sin(-angle + 1.8);
-    canvas.drawCircle(Offset(px2, py2), 2.5, Paint()..color = magenta);
+    canvas.drawCircle(
+      Offset(px2, py2),
+      2.0,
+      Paint()..color = Colors.white.withOpacity(0.48),
+    );
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _OrbitalHaloPainter oldDelegate) {
+  bool shouldRepaint(covariant _MonoHaloPainter oldDelegate) {
     return oldDelegate.progress != progress;
   }
 }
