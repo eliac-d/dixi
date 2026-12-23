@@ -198,4 +198,24 @@ object SystemActions {
             true
         }.getOrDefault(false)
     }
+
+    fun takePhotoForPath(
+        context: Context,
+        lens: String?,
+        flash: Boolean?,
+        callback: (String?) -> Unit
+    ) {
+        try {
+            PhotoCaptureActivity.onPhotoSaved = callback
+            val intent = Intent(context, PhotoCaptureActivity::class.java).apply {
+                putExtra("lens", lens ?: "back")
+                putExtra("flash", flash ?: false)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            PhotoCaptureActivity.onPhotoSaved = null
+            callback(null)
+        }
+    }
 }
