@@ -15,13 +15,11 @@ class _QuickPrompt {
   final IconData icon;
   final String label;
   final String prompt;
-  final Color accent;
 
   const _QuickPrompt({
     required this.icon,
     required this.label,
     required this.prompt,
-    required this.accent,
   });
 }
 
@@ -36,11 +34,10 @@ class _AssistantSheetState extends State<AssistantSheet>
     with TickerProviderStateMixin {
   static const MethodChannel _channel = MethodChannel('orbit/assistant');
 
-  static const _orbitViolet = Color(0xFF7C6BFF);
-  static const _orbitCyan = Color(0xFF22D3EE);
-  static const _orbitMagenta = Color(0xFFC084FC);
-  static const _surfaceDark = Color(0xF20D0E1B);
-  static const _surfaceDeep = Color(0xF5121426);
+  static const _sheetBg = Color(0xF70E0E11);
+  static const _surface = Color(0xFF18181D);
+  static const _border = Color(0xFF26262C);
+  static const _muted = Color(0xFF8A8A96);
 
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focusNode = FocusNode();
@@ -53,7 +50,7 @@ class _AssistantSheetState extends State<AssistantSheet>
 
   late final AnimationController _orbitRingController = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 9),
+    duration: const Duration(seconds: 10),
   )..repeat();
 
   final List<SheetMessage> _sessionMessages = [];
@@ -78,40 +75,34 @@ class _AssistantSheetState extends State<AssistantSheet>
     return <_QuickPrompt>[
       if (_canShowScreenButton)
         const _QuickPrompt(
-          icon: Icons.auto_awesome_rounded,
+          icon: Icons.visibility_outlined,
           label: 'Resume esta pantalla',
           prompt: 'Resume brevemente lo que se ve en esta pantalla',
-          accent: _orbitCyan,
         ),
       const _QuickPrompt(
-        icon: Icons.explore_rounded,
+        icon: Icons.auto_awesome_outlined,
         label: '¿Qué puedes hacer?',
         prompt: '¿Qué puedes hacer?',
-        accent: _orbitViolet,
       ),
       const _QuickPrompt(
-        icon: Icons.face_retouching_natural_rounded,
+        icon: Icons.person_outline_rounded,
         label: '¿Cómo te llamas?',
         prompt: '¿Cómo te llamas?',
-        accent: _orbitMagenta,
       ),
       const _QuickPrompt(
-        icon: Icons.flashlight_on_rounded,
+        icon: Icons.flashlight_on_outlined,
         label: 'Enciende la linterna',
         prompt: 'Enciende la linterna',
-        accent: Color(0xFF38BDF8),
       ),
       const _QuickPrompt(
-        icon: Icons.schedule_rounded,
+        icon: Icons.schedule_outlined,
         label: '¿Qué hora es?',
         prompt: '¿Qué hora es?',
-        accent: Color(0xFF818CF8),
       ),
       const _QuickPrompt(
-        icon: Icons.battery_charging_full_rounded,
+        icon: Icons.battery_charging_full_outlined,
         label: 'Nivel de batería',
         prompt: '¿Cuánta batería me queda?',
-        accent: Color(0xFF34D399),
       ),
     ];
   }
@@ -353,7 +344,7 @@ class _AssistantSheetState extends State<AssistantSheet>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(err),
-            backgroundColor: const Color(0xFF1F2036),
+            backgroundColor: const Color(0xFF1F1F24),
           ),
         );
       },
@@ -379,23 +370,13 @@ class _AssistantSheetState extends State<AssistantSheet>
     return GestureDetector(
       onTap: () => setState(() => _useScreenContext = !_useScreenContext),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
+        duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          gradient: _useScreenContext
-              ? LinearGradient(
-                  colors: [
-                    _orbitViolet.withOpacity(0.32),
-                    _orbitCyan.withOpacity(0.24),
-                  ],
-                )
-              : null,
-          color: _useScreenContext ? null : Colors.white.withOpacity(0.06),
+          color: _useScreenContext ? Colors.white : _surface,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: _useScreenContext
-                ? _orbitCyan.withOpacity(0.55)
-                : Colors.white.withOpacity(0.14),
+            color: _useScreenContext ? Colors.white : _border,
           ),
         ),
         child: Row(
@@ -403,18 +384,16 @@ class _AssistantSheetState extends State<AssistantSheet>
           children: [
             Icon(
               _useScreenContext
-                  ? Icons.visibility_rounded
-                  : Icons.visibility_off_rounded,
-              color: _useScreenContext ? _orbitCyan : const Color(0xFF9498B2),
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
+              color: _useScreenContext ? Colors.black : _muted,
               size: 14,
             ),
             const SizedBox(width: 5),
             Text(
               'Pantalla',
               style: TextStyle(
-                color: _useScreenContext
-                    ? Colors.white
-                    : const Color(0xFF9498B2),
+                color: _useScreenContext ? Colors.black : _muted,
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
               ),
@@ -430,8 +409,10 @@ class _AssistantSheetState extends State<AssistantSheet>
     required VoidCallback onPressed,
   }) {
     return Material(
-      color: Colors.white.withOpacity(0.07),
-      shape: const CircleBorder(),
+      color: _surface,
+      shape: CircleBorder(
+        side: BorderSide(color: _border),
+      ),
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onPressed,
@@ -440,7 +421,7 @@ class _AssistantSheetState extends State<AssistantSheet>
           height: 32,
           child: Icon(
             icon,
-            color: const Color(0xFFB4B8D4),
+            color: _muted,
             size: 17,
           ),
         ),
@@ -484,8 +465,7 @@ class _AssistantSheetState extends State<AssistantSheet>
                   shape: BoxShape.circle,
                   gradient: RadialGradient(
                     colors: [
-                      _orbitViolet.withOpacity(_listening ? 0.45 : 0.30),
-                      _orbitCyan.withOpacity(_listening ? 0.25 : 0.12),
+                      Colors.white.withOpacity(_listening ? 0.14 : 0.08),
                       Colors.transparent,
                     ],
                   ),
@@ -496,11 +476,9 @@ class _AssistantSheetState extends State<AssistantSheet>
                 builder: (context, _) {
                   return CustomPaint(
                     size: const Size(116, 116),
-                    painter: _OrbitRingPainter(
+                    painter: _MonoOrbitRingPainter(
                       progress: _orbitRingController.value,
-                      primary: _orbitCyan,
-                      secondary: _orbitViolet,
-                      accent: _orbitMagenta,
+                      active: _listening,
                     ),
                   );
                 },
@@ -512,23 +490,18 @@ class _AssistantSheetState extends State<AssistantSheet>
           ),
         ),
         const SizedBox(height: 6),
-        ShaderMask(
-          shaderCallback: (bounds) => const LinearGradient(
-            colors: [Colors.white, Color(0xFFC4B5FD), _orbitCyan],
-          ).createShader(bounds),
-          child: Text(
-            _listening ? 'Te escucho...' : '¿En qué te ayudo?',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.2,
-            ),
+        Text(
+          _listening ? 'Te escucho...' : '¿En qué te ayudo?',
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 16.5,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.2,
           ),
         ),
         const SizedBox(height: 14),
         SizedBox(
-          height: 40,
+          height: 38,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
@@ -537,7 +510,8 @@ class _AssistantSheetState extends State<AssistantSheet>
             itemBuilder: (context, i) {
               final item = _suggestions[i];
               return Material(
-                color: Colors.transparent,
+                color: _surface,
+                borderRadius: BorderRadius.circular(20),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(20),
                   onTap: () => _send(customText: item.prompt),
@@ -548,35 +522,20 @@ class _AssistantSheetState extends State<AssistantSheet>
                     ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(20),
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          item.accent.withOpacity(0.18),
-                          const Color(0xFF1A1D35).withOpacity(0.88),
-                        ],
-                      ),
                       border: Border.all(
-                        color: item.accent.withOpacity(0.42),
+                        color: Colors.white.withOpacity(0.10),
                         width: 1,
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: item.accent.withOpacity(0.12),
-                          blurRadius: 10,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(item.icon, size: 15, color: item.accent),
+                        Icon(item.icon, size: 15, color: const Color(0xFFD4D4D8)),
                         const SizedBox(width: 6),
                         Text(
                           item.label,
                           style: const TextStyle(
-                            color: Color(0xFFF0F2FF),
+                            color: Color(0xFFECECF1),
                             fontSize: 12.5,
                             fontWeight: FontWeight.w500,
                           ),
@@ -596,37 +555,18 @@ class _AssistantSheetState extends State<AssistantSheet>
   Widget _buildActiveHeader() {
     return Row(
       children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: RadialGradient(
-              colors: [
-                _orbitViolet.withOpacity(0.32),
-                Colors.transparent,
-              ],
-            ),
-          ),
-          alignment: Alignment.center,
-          child: RepaintBoundary(
-            child: OrbWidget(size: 38, controller: _orb),
-          ),
+        RepaintBoundary(
+          child: OrbWidget(size: 38, controller: _orb),
         ),
         const SizedBox(width: 10),
-        Expanded(
-          child: ShaderMask(
-            shaderCallback: (bounds) => const LinearGradient(
-              colors: [Colors.white, Color(0xFFC4B5FD), _orbitCyan],
-            ).createShader(bounds),
-            child: const Text(
-              'Orbit',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.2,
-              ),
+        const Expanded(
+          child: Text(
+            'Orbit',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 16.5,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.2,
             ),
           ),
         ),
@@ -645,88 +585,62 @@ class _AssistantSheetState extends State<AssistantSheet>
 
   Widget _buildInputBar() {
     return Container(
-      padding: const EdgeInsets.all(1.2),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       decoration: BoxDecoration(
+        color: _surface,
         borderRadius: BorderRadius.circular(28),
-        gradient: LinearGradient(
-          colors: _listening
-              ? [_orbitCyan, _orbitMagenta, _orbitViolet]
-              : [
-                  _orbitViolet.withOpacity(0.45),
-                  Colors.white.withOpacity(0.10),
-                  _orbitCyan.withOpacity(0.35),
-                ],
+        border: Border.all(
+          color: _listening ? Colors.white.withOpacity(0.35) : _border,
+          width: 1,
         ),
       ),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        decoration: BoxDecoration(
-          color: const Color(0xFF14162A),
-          borderRadius: BorderRadius.circular(27),
-        ),
-        child: Row(
-          children: [
-            Material(
-              color: _listening
-                  ? _orbitCyan.withOpacity(0.22)
-                  : Colors.transparent,
-              shape: const CircleBorder(),
-              child: IconButton(
-                icon: Icon(
-                  _listening ? Icons.stop_rounded : Icons.mic_rounded,
-                  color: _listening ? _orbitCyan : const Color(0xFFA0A6C8),
-                  size: 22,
+      child: Row(
+        children: [
+          Material(
+            color: _listening ? Colors.white : Colors.transparent,
+            shape: const CircleBorder(),
+            child: IconButton(
+              icon: Icon(
+                _listening ? Icons.stop_rounded : Icons.mic_rounded,
+                color: _listening ? Colors.black : _muted,
+                size: 21,
+              ),
+              onPressed: _toggleMic,
+            ),
+          ),
+          Expanded(
+            child: TextField(
+              controller: _controller,
+              focusNode: _focusNode,
+              style: const TextStyle(color: Colors.white, fontSize: 14.5),
+              decoration: InputDecoration(
+                hintText: _listening ? 'Escuchando...' : 'Pregunta a Orbit...',
+                hintStyle: TextStyle(
+                  color: _listening ? Colors.white.withOpacity(0.75) : _muted,
                 ),
-                onPressed: _toggleMic,
+                border: InputBorder.none,
+                isDense: true,
+              ),
+              onSubmitted: (_) => _send(),
+            ),
+          ),
+          GestureDetector(
+            onTap: _send,
+            child: Container(
+              width: 38,
+              height: 38,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.arrow_upward_rounded,
+                color: Colors.black,
+                size: 19,
               ),
             ),
-            Expanded(
-              child: TextField(
-                controller: _controller,
-                focusNode: _focusNode,
-                style: const TextStyle(color: Colors.white, fontSize: 14.5),
-                decoration: InputDecoration(
-                  hintText: _listening ? 'Escuchando...' : 'Pregunta a Orbit...',
-                  hintStyle: TextStyle(
-                    color: _listening
-                        ? _orbitCyan.withOpacity(0.85)
-                        : const Color(0xFF8C92B5),
-                  ),
-                  border: InputBorder.none,
-                  isDense: true,
-                ),
-                onSubmitted: (_) => _send(),
-              ),
-            ),
-            GestureDetector(
-              onTap: _send,
-              child: Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [_orbitViolet, _orbitCyan],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: _orbitCyan.withOpacity(0.32),
-                      blurRadius: 10,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.arrow_upward_rounded,
-                  color: Colors.white,
-                  size: 19,
-                ),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -755,16 +669,7 @@ class _AssistantSheetState extends State<AssistantSheet>
                 behavior: HitTestBehavior.opaque,
                 onTap: _close,
                 child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.transparent,
-                        const Color(0xFF0A0B1A).withOpacity(0.42),
-                      ],
-                    ),
-                  ),
+                  color: Colors.black.withOpacity(0.32),
                 ),
               ),
             ),
@@ -776,182 +681,143 @@ class _AssistantSheetState extends State<AssistantSheet>
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
                   child: RepaintBoundary(
                     child: Container(
-                      padding: const EdgeInsets.all(1.4),
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(30),
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            _orbitViolet.withOpacity(0.75),
-                            _orbitCyan.withOpacity(0.55),
-                            _orbitMagenta.withOpacity(0.45),
-                            _orbitViolet.withOpacity(0.28),
-                          ],
+                        color: _sheetBg,
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(
+                          color: Colors.white.withOpacity(0.10),
+                          width: 1,
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: _orbitViolet.withOpacity(0.28),
+                            color: Colors.black.withOpacity(0.60),
                             blurRadius: 28,
-                            offset: const Offset(0, 8),
-                          ),
-                          BoxShadow(
-                            color: _orbitCyan.withOpacity(0.16),
-                            blurRadius: 22,
-                            offset: const Offset(0, -2),
+                            offset: const Offset(0, 10),
                           ),
                         ],
                       ),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(29),
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              _surfaceDeep,
-                              _surfaceDark,
-                              Color(0xF50A0C18),
-                            ],
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 260),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            child: _isInitialState
+                                ? KeyedSubtree(
+                                    key: const ValueKey('hero_state'),
+                                    child: _buildHeroOrbSection(),
+                                  )
+                                : KeyedSubtree(
+                                    key: const ValueKey('active_state'),
+                                    child: _buildActiveHeader(),
+                                  ),
                           ),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 280),
-                              switchInCurve: Curves.easeOutCubic,
-                              switchOutCurve: Curves.easeInCubic,
-                              child: _isInitialState
-                                  ? KeyedSubtree(
-                                      key: const ValueKey('hero_state'),
-                                      child: _buildHeroOrbSection(),
-                                    )
-                                  : KeyedSubtree(
-                                      key: const ValueKey('active_state'),
-                                      child: _buildActiveHeader(),
-                                    ),
-                            ),
-                            if (!_isInitialState && lastUserText.isNotEmpty) ...[
-                              const SizedBox(height: 10),
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: Container(
-                                  constraints:
-                                      const BoxConstraints(maxWidth: 280),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      colors: [
-                                        _orbitViolet.withOpacity(0.32),
-                                        _orbitCyan.withOpacity(0.20),
-                                      ],
-                                    ),
-                                    borderRadius: const BorderRadius.only(
-                                      topLeft: Radius.circular(16),
-                                      topRight: Radius.circular(16),
-                                      bottomLeft: Radius.circular(16),
-                                      bottomRight: Radius.circular(5),
-                                    ),
-                                    border: Border.all(
-                                      color: _orbitViolet.withOpacity(0.35),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    lastUserText,
-                                    maxLines: 3,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 13,
-                                    ),
+                          if (!_isInitialState && lastUserText.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Container(
+                                constraints:
+                                    const BoxConstraints(maxWidth: 280),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 9,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _surface,
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(color: _border),
+                                ),
+                                child: Text(
+                                  lastUserText,
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13.5,
                                   ),
                                 ),
                               ),
-                            ],
-                            if (_busy) ...[
-                              const SizedBox(height: 12),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
+                            ),
+                          ],
+                          if (_busy) ...[
+                            const SizedBox(height: 12),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                RotationTransition(
+                                  turns: _spinController,
+                                  child: const Icon(
+                                    Icons.auto_awesome,
+                                    color: _muted,
+                                    size: 16,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  _statusText,
+                                  style: const TextStyle(
+                                    color: _muted,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          if (!_busy && _quotaError != null) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: _surface,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: _border),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  RotationTransition(
-                                    turns: _spinController,
-                                    child: const Icon(
-                                      Icons.auto_awesome,
-                                      color: _orbitCyan,
-                                      size: 16,
+                                  Text(
+                                    _quotaError!.plan.toLowerCase() == 'free'
+                                        ? 'Has alcanzado tu límite gratuito'
+                                        : 'Límite de solicitudes alcanzado',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(height: 4),
                                   Text(
-                                    _statusText,
+                                    'Se renueva ${_quotaError!.formatRemaining()}.',
                                     style: const TextStyle(
-                                      color: Color(0xFFB7BCE0),
-                                      fontSize: 13.5,
+                                      color: Color(0xFFD4D4D8),
+                                      fontSize: 12.5,
                                     ),
                                   ),
                                 ],
                               ),
-                            ],
-                            if (!_busy && _quotaError != null) ...[
-                              const SizedBox(height: 10),
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF1A1C33),
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: _orbitMagenta.withOpacity(0.35),
-                                  ),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      _quotaError!.plan.toLowerCase() == 'free'
-                                          ? 'Has alcanzado tu límite gratuito'
-                                          : 'Límite de solicitudes alcanzado',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'Se renueva ${_quotaError!.formatRemaining()}.',
-                                      style: const TextStyle(
-                                        color: Color(0xFFD4D7EC),
-                                        fontSize: 12.5,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                            if (!_busy &&
-                                _quotaError == null &&
-                                _reply != null) ...[
-                              const SizedBox(height: 10),
-                              ConstrainedBox(
-                                constraints:
-                                    const BoxConstraints(maxHeight: 240),
-                                child: SingleChildScrollView(
-                                  child: AiMarkdown(_reply!),
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 12),
-                            _buildInputBar(),
+                            ),
                           ],
-                        ),
+                          if (!_busy &&
+                              _quotaError == null &&
+                              _reply != null) ...[
+                            const SizedBox(height: 10),
+                            ConstrainedBox(
+                              constraints:
+                                  const BoxConstraints(maxHeight: 240),
+                              child: SingleChildScrollView(
+                                child: AiMarkdown(_reply!),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          _buildInputBar(),
+                        ],
                       ),
                     ),
                   ),
@@ -965,17 +831,13 @@ class _AssistantSheetState extends State<AssistantSheet>
   }
 }
 
-class _OrbitRingPainter extends CustomPainter {
+class _MonoOrbitRingPainter extends CustomPainter {
   final double progress;
-  final Color primary;
-  final Color secondary;
-  final Color accent;
+  final bool active;
 
-  const _OrbitRingPainter({
+  const _MonoOrbitRingPainter({
     required this.progress,
-    required this.primary,
-    required this.secondary,
-    required this.accent,
+    required this.active,
   });
 
   @override
@@ -986,54 +848,44 @@ class _OrbitRingPainter extends CustomPainter {
     canvas.save();
     canvas.translate(center.dx, center.dy);
     canvas.rotate(-0.35);
-    final rect1 = Rect.fromCenter(center: Offset.zero, width: 106, height: 44);
+    final rect1 = Rect.fromCenter(center: Offset.zero, width: 106, height: 42);
     final paint1 = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
-      ..shader = SweepGradient(
-        startAngle: 0,
-        endAngle: 2 * math.pi,
-        colors: [
-          primary.withOpacity(0.75),
-          secondary.withOpacity(0.25),
-          accent.withOpacity(0.65),
-          primary.withOpacity(0.75),
-        ],
-        transform: GradientRotation(angle),
-      ).createShader(rect1);
+      ..strokeWidth = 1.2
+      ..color = Colors.white.withOpacity(active ? 0.34 : 0.16);
     canvas.drawOval(rect1, paint1);
 
     final px1 = (rect1.width / 2) * math.cos(angle);
     final py1 = (rect1.height / 2) * math.sin(angle);
     canvas.drawCircle(
       Offset(px1, py1),
-      2.6,
-      Paint()..color = primary,
+      active ? 2.8 : 2.2,
+      Paint()..color = Colors.white.withOpacity(active ? 0.92 : 0.65),
     );
     canvas.restore();
 
     canvas.save();
     canvas.translate(center.dx, center.dy);
     canvas.rotate(0.62);
-    final rect2 = Rect.fromCenter(center: Offset.zero, width: 98, height: 34);
+    final rect2 = Rect.fromCenter(center: Offset.zero, width: 96, height: 32);
     final paint2 = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0
-      ..color = secondary.withOpacity(0.32);
+      ..color = Colors.white.withOpacity(active ? 0.20 : 0.09);
     canvas.drawOval(rect2, paint2);
 
-    final px2 = (rect2.width / 2) * math.cos(-angle + 1.4);
-    final py2 = (rect2.height / 2) * math.sin(-angle + 1.4);
+    final px2 = (rect2.width / 2) * math.cos(-angle + 1.6);
+    final py2 = (rect2.height / 2) * math.sin(-angle + 1.6);
     canvas.drawCircle(
       Offset(px2, py2),
-      2.0,
-      Paint()..color = accent.withOpacity(0.9),
+      1.8,
+      Paint()..color = Colors.white.withOpacity(0.45),
     );
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _OrbitRingPainter oldDelegate) {
-    return oldDelegate.progress != progress;
+  bool shouldRepaint(covariant _MonoOrbitRingPainter oldDelegate) {
+    return oldDelegate.progress != progress || oldDelegate.active != active;
   }
 }
