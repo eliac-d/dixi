@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
@@ -27,6 +28,49 @@ class AiMarkdown extends StatelessWidget {
     try {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (_) {}
+  }
+
+  void _openPhotoViewer(BuildContext context, File file) {
+    showDialog(
+      context: context,
+      barrierColor: Colors.black.withOpacity(0.92),
+      builder: (ctx) => GestureDetector(
+        onTap: () => Navigator.of(ctx).pop(),
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Stack(
+            children: [
+              Center(
+                child: InteractiveViewer(
+                  minScale: 0.8,
+                  maxScale: 4.0,
+                  child: Image.file(
+                    file,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              ),
+              SafeArea(
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Material(
+                      color: Colors.white.withOpacity(0.14),
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        icon: const Icon(Icons.close_rounded, color: Colors.white),
+                        onPressed: () => Navigator.of(ctx).pop(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -89,20 +133,54 @@ class AiMarkdown extends StatelessWidget {
       styleSheet: sheet,
       builders: {'code': CodeBlockBuilder()},
       onTapLink: (t, href, title) => _open(href),
-      imageBuilder: (uri, title, alt) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          child: Image.network(
-            uri.toString(),
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stack) => Text(
-              alt ?? 'Imagen',
-              style: const TextStyle(color: _muted, fontSize: 14),
+      imageBuilder: (uri, title, alt) {
+        if (uri.scheme == 'file') {
+          final file = File(uri.toFilePath());
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: GestureDetector(
+              onTap: () => _openPhotoViewer(context, file),
+              child: Container(
+                constraints: const BoxConstraints(maxHeight: 280),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: const Color(0xFF7C6BFF).withOpacity(0.42),
+                    width: 1.2,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Image.file(
+                  file,
+                  fit: BoxFit.cover,
+                  width: double.infinity,
+                  errorBuilder: (context, error, stack) => Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      alt ?? 'No se pudo mostrar la foto',
+                      style: const TextStyle(color: _muted, fontSize: 14),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Image.network(
+              uri.toString(),
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stack) => Text(
+                alt ?? 'Imagen',
+                style: const TextStyle(color: _muted, fontSize: 14),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
