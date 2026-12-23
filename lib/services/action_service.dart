@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 class ActionService {
   static const MethodChannel _channel = MethodChannel('orbit/actions');
   static final RegExp _actRegex = RegExp(r'\[ACT:([a-zA-Z0-9_]+)\|([^\]]*)\]');
+  static String? lastPhotoPath;
 
   static ({String command, String value})? extractTag(String text) {
     final match = _actRegex.firstMatch(text);
@@ -100,10 +101,16 @@ class ActionService {
           if (number.isEmpty) return false;
           return await _channel.invokeMethod<bool>('callPhoneDirect', {'number': number}) ?? false;
         case 'takePhoto':
-          return await _channel.invokeMethod<bool>('takePhoto', {
+          lastPhotoPath = null;
+          final savedPath = await _channel.invokeMethod<String>('takePhotoWithPath', {
             'lens': (params?['lens'] ?? 'back').toString(),
             'flash': params?['flash'] == true,
-          }) ?? false;
+          });
+          if (savedPath != null && savedPath.isNotEmpty) {
+            lastPhotoPath = savedPath;
+            return true;
+          }
+          return false;
         case 'toggleWifi':
           return await _channel.invokeMethod<bool>('toggleWifi', {
             if (params?['enabled'] is bool) 'enabled': params!['enabled'],
