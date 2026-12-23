@@ -428,7 +428,13 @@ class IntentRouter {
 
     onStatus(_fill((best.intent['status'] ?? 'Ejecutando...').toString(), target));
     final ok = await ActionService.execute(action, params: params, target: target);
-    return _fill((ok ? best.intent['success'] : best.intent['error']).toString(), target);
+    final baseMsg = _fill((ok ? best.intent['success'] : best.intent['error']).toString(), target);
+    if (ok && action == 'takePhoto' && ActionService.lastPhotoPath != null && ActionService.lastPhotoPath!.isNotEmpty) {
+      final path = ActionService.lastPhotoPath!;
+      ActionService.lastPhotoPath = null;
+      return '$baseMsg\n\n[file://$path]';
+    }
+    return baseMsg;
   }
 
   static Future<String> _fallbackChat(
@@ -448,8 +454,15 @@ class IntentRouter {
       final ok = await ActionService.execute(tag.command, target: targetDisplay);
       final cleanReply = ActionService.stripTags(rawReply);
       if (ok) {
-        if (cleanReply.isNotEmpty) return cleanReply;
-        return _fill((labelMap['success'] ?? 'Listo.').toString(), targetDisplay);
+        final msg = cleanReply.isNotEmpty
+            ? cleanReply
+            : _fill((labelMap['success'] ?? 'Listo.').toString(), targetDisplay);
+        if (tag.command == 'takePhoto' && ActionService.lastPhotoPath != null && ActionService.lastPhotoPath!.isNotEmpty) {
+          final path = ActionService.lastPhotoPath!;
+          ActionService.lastPhotoPath = null;
+          return '$msg\n\n[file://$path]';
+        }
+        return msg;
       }
       return _fill((labelMap['error'] ?? 'No pude completar esa acción.').toString(), targetDisplay);
     } catch (e) {
@@ -459,8 +472,14 @@ class IntentRouter {
           lower.contains('sin conexión') ||
           lower.contains('memoria') ||
           lower.contains('tiempo') ||
-          lower.contains('tardó')) {
+          lower.contains('tardó') ||
+          lower.contains('usuario no autenticado') ||
+          lower.contains('missingplugin') ||
+          lower.contains('error ')) {
         return msg;
+      }
+      if (msg.isNotEmpty) {
+        return 'No pude responder ahora mismo: $msg';
       }
       return 'No tengo conexión ahora mismo y no reconocí esa orden.';
     }
