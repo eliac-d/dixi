@@ -12,6 +12,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.min
 import kotlin.math.sqrt
 
 class WhisperBridge : MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
@@ -20,10 +21,11 @@ class WhisperBridge : MethodChannel.MethodCallHandler, EventChannel.StreamHandle
             System.loadLibrary("orbit_whisper")
         }
         private const val SAMPLE_RATE = 16000
-        private const val MAX_SECONDS = 25
+        private const val MAX_SECONDS = 45
         private const val SPEECH_THRESHOLD = 0.018
         private const val SILENCE_END_MS = 1300L
         private const val NO_SPEECH_TIMEOUT_MS = 6500L
+        private const val MIN_SAMPLES = 3200
     }
 
     private external fun nativeLoadModel(path: String): Long
@@ -48,10 +50,16 @@ class WhisperBridge : MethodChannel.MethodCallHandler, EventChannel.StreamHandle
         sink = null
     }
 
-    private fun emit(type: String, text: String = "", error: String = "") {
+    private fun emit(
+        type: String,
+        text: String = "",
+        error: String = "",
+        amplitude: Double? = null
+    ) {
         val map = hashMapOf<String, Any>("type" to type)
         if (text.isNotEmpty()) map["text"] = text
         if (error.isNotEmpty()) map["error"] = error
+        if (amplitude != null) map["amplitude"] = amplitude
         mainHandler.post { sink?.success(map) }
     }
 
@@ -88,6 +96,7 @@ class WhisperBridge : MethodChannel.MethodCallHandler, EventChannel.StreamHandle
             }
             "startListening" -> {
                 val lang = call.argument<String>("language") ?: "auto"
+                val pushToTalk = call.argument<Boolean>("pushToTalk") ?: true
                 if (ctxPtr == 0L) {
                     result.success(false)
                     return
@@ -99,7 +108,7 @@ class WhisperBridge : MethodChannel.MethodCallHandler, EventChannel.StreamHandle
                 cancelRequested = false
                 recording.set(true)
                 result.success(true)
-                recordExecutor.execute { recordAndTranscribe(lang) }
+                recordExecutor.execute { recordAndTranscribe(lang, pushToTalk) }
             }
             "stopListening" -> {
                 cancelRequested = false
@@ -130,7 +139,7 @@ class WhisperBridge : MethodChannel.MethodCallHandler, EventChannel.StreamHandle
     }
 
     @SuppressLint("MissingPermission")
-    private fun recordAndTranscribe(lang: String) {
+    private fun recordAndTranscribe(lang: String, pushToTalk: Boolean) {
         val minBuf = AudioRecord.getMinBufferSize(
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
@@ -171,6 +180,7 @@ class WhisperBridge : MethodChannel.MethodCallHandler, EventChannel.StreamHandle
         val startTime = System.currentTimeMillis()
         var speechDetected = false
         var lastSpeechTime = startTime
+        var lastAmpEmit = 0L
 
         try {
             recorder.startRecording()
@@ -192,13 +202,21 @@ class WhisperBridge : MethodChannel.MethodCallHandler, EventChannel.StreamHandle
                 val rms = sqrt(sumSq / copyCount)
                 val now = System.currentTimeMillis()
 
+                if (now - lastAmpEmit >= 80L) {
+                    lastAmpEmit = now
+                    val normalized = min(1.0, rms * 8.0)
+                    emit("amplitude", amplitude = normalized)
+                }
+
                 if (rms >= SPEECH_THRESHOLD) {
                     speechDetected = true
                     lastSpeechTime = now
-                } else if (speechDetected && now - lastSpeechTime >= SILENCE_END_MS) {
-                    break
-                } else if (!speechDetected && now - startTime >= NO_SPEECH_TIMEOUT_MS) {
-                    break
+                } else if (!pushToTalk) {
+                    if (speechDetected && now - lastSpeechTime >= SILENCE_END_MS) {
+                        break
+                    } else if (!speechDetected && now - startTime >= NO_SPEECH_TIMEOUT_MS) {
+                        break
+                    }
                 }
             }
         } catch (_: Exception) {
@@ -211,12 +229,12 @@ class WhisperBridge : MethodChannel.MethodCallHandler, EventChannel.StreamHandle
             recorder.release()
         }
 
-        if (cancelRequested || !speechDetected || totalSamples < SAMPLE_RATE / 4) {
+        if (cancelRequested || totalSamples < MIN_SAMPLES || (!pushToTalk && !speechDetected)) {
             emit("final", text = "")
             return
         }
 
-        emit("status", text = "processing")
+        emit("status", text = "transcribing")
         if (!transcribing.compareAndSet(false, true)) {
             emit("final", text = "")
             return
