@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
@@ -42,8 +43,16 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _streaming = false;
   String _statusText = 'Pensando...';
   bool _listening = false;
+  bool _transcribing = false;
   bool _autoRead = false;
   bool _overlayOn = false;
+  bool _hasText = false;
+  bool _cancelPending = false;
+  double _amplitude = 0.0;
+  int _recordSeconds = 0;
+  final List<double> _waveLevels = List<double>.filled(18, 0.12);
+  Timer? _recordTimer;
+  Timer? _transcribeTimeout;
   Timer? _typingTimer;
   int? _animatingIndex;
   String _animatedText = '';
@@ -51,9 +60,17 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    _controller.addListener(_onTextChanged);
     _syncSavedVoice();
     _loadProfile();
     _ensureModelManager();
+  }
+
+  void _onTextChanged() {
+    final has = _controller.text.trim().isNotEmpty;
+    if (has != _hasText && mounted) {
+      setState(() => _hasText = has);
+    }
   }
 
   Future<void> _ensureModelManager() async {
@@ -85,7 +102,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    _controller.removeListener(_onTextChanged);
     _typingTimer?.cancel();
+    _recordTimer?.cancel();
+    _transcribeTimeout?.cancel();
     VoiceService.stop();
     VoiceService.stopListening();
     _controller.dispose();
@@ -225,8 +245,12 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _resetVoice() {
     _stopTyping();
+    _recordTimer?.cancel();
+    _recordTimer = null;
+    _transcribeTimeout?.cancel();
+    _transcribeTimeout = null;
     VoiceService.stop();
-    VoiceService.stopListening();
+    VoiceService.cancelListening();
     _orb.setSpeaking(false);
     _orb.activity();
     _toOverlay({'t': 'stop'});
@@ -234,7 +258,13 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _openCall() async {
     _resetVoice();
-    if (mounted) setState(() => _listening = false);
+    if (mounted) {
+      setState(() {
+        _listening = false;
+        _transcribing = false;
+        _cancelPending = false;
+      });
+    }
     await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const CallScreen()),
     );
@@ -255,6 +285,8 @@ class _ChatScreenState extends State<ChatScreen> {
       _chatId = null;
       _isChatMode = false;
       _listening = false;
+      _transcribing = false;
+      _cancelPending = false;
       _streaming = false;
       _messages.clear();
     });
@@ -266,6 +298,8 @@ class _ChatScreenState extends State<ChatScreen> {
       _chatId = c.id;
       _isChatMode = true;
       _listening = false;
+      _transcribing = false;
+      _cancelPending = false;
       _streaming = false;
       _messages
         ..clear()
@@ -318,7 +352,7 @@ class _ChatScreenState extends State<ChatScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(err),
-            backgroundColor: const Color(0xFF1C1C21),
+            backgroundColor: const Color(0xFF18181D),
           ),
         );
       },
@@ -341,13 +375,13 @@ class _ChatScreenState extends State<ChatScreen> {
       const SnackBar(
         content: Text('Texto copiado'),
         duration: Duration(seconds: 1),
-        backgroundColor: Color(0xFF1C1C21),
+        backgroundColor: Color(0xFF18181D),
       ),
     );
   }
 
-  Future<void> _sendMessage() async {
-    final text = _controller.text.trim();
+  Future<void> _sendMessage([String? overrideText]) async {
+    final text = (overrideText ?? _controller.text).trim();
     if (text.isEmpty || _busy) return;
     await VoiceService.stop();
     _orb.setSpeaking(false);
@@ -365,6 +399,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _isChatMode = true;
       _busy = true;
       _streaming = false;
+      _hasText = false;
       _statusText = 'Ejecutando...';
       _messages.add({'role': 'user', 'text': text});
     });
@@ -432,7 +467,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(err),
-                        backgroundColor: const Color(0xFF1C1C21),
+                        backgroundColor: const Color(0xFF18181D),
                       ),
                     );
                   },
@@ -515,36 +550,167 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  Future<void> _toggleMic() async {
-    if (_listening) {
-      await VoiceService.stopListening();
-      if (mounted) setState(() => _listening = false);
-      _orb.play('neutral', ms: 100);
-      return;
-    }
+  Future<void> _startPushToTalk() async {
+    if (_busy || _transcribing || _listening) return;
+    HapticFeedback.mediumImpact();
     await VoiceService.stop();
     _orb.setSpeaking(false);
+    _recordTimer?.cancel();
+    _transcribeTimeout?.cancel();
+
+    setState(() {
+      _listening = true;
+      _transcribing = false;
+      _cancelPending = false;
+      _recordSeconds = 0;
+      _amplitude = 0.0;
+      for (int i = 0; i < _waveLevels.length; i++) {
+        _waveLevels[i] = 0.12;
+      }
+    });
+
+    _recordTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted || !_listening) {
+        t.cancel();
+        return;
+      }
+      setState(() => _recordSeconds++);
+    });
+
+    _orb.play('curious', ms: 45000);
+
     final ok = await VoiceService.startListening(
+      pushToTalk: true,
+      onAmplitude: (level) {
+        if (!mounted || !_listening) return;
+        final clamped = level.clamp(0.08, 1.0);
+        setState(() {
+          _amplitude = clamped;
+          _waveLevels.removeAt(0);
+          _waveLevels.add(clamped);
+        });
+      },
       onResult: (text, done) {
         if (!mounted) return;
-        _controller.text = text;
-        _controller.selection = TextSelection.collapsed(offset: text.length);
         if (done) {
-          setState(() => _listening = false);
-          _sendMessage();
+          _transcribeTimeout?.cancel();
+          _recordTimer?.cancel();
+          final trimmed = text.trim();
+          setState(() {
+            _listening = false;
+            _transcribing = false;
+            _cancelPending = false;
+          });
+          if (trimmed.isNotEmpty) {
+            _sendMessage(trimmed);
+          } else {
+            _orb.play('neutral', ms: 100);
+          }
         }
       },
       onStop: () {
-        if (mounted && _listening) {
-          setState(() => _listening = false);
+        if (!mounted) return;
+        _recordTimer?.cancel();
+        if (_listening) {
+          setState(() {
+            _listening = false;
+            _cancelPending = false;
+          });
+          if (!_transcribing) {
+            _orb.play('neutral', ms: 100);
+          }
+        } else if (_transcribing) {
+          _transcribeTimeout?.cancel();
+          setState(() => _transcribing = false);
           _orb.play('neutral', ms: 100);
         }
       },
     );
-    if (ok && mounted) {
-      setState(() => _listening = true);
-      _orb.play('curious', ms: 30000);
+
+    if (!ok && mounted) {
+      _recordTimer?.cancel();
+      setState(() {
+        _listening = false;
+        _transcribing = false;
+        _cancelPending = false;
+      });
+      _orb.play('neutral', ms: 100);
     }
+  }
+
+  void _updatePushToTalkMove(LongPressMoveUpdateDetails details) {
+    if (!_listening) return;
+    final shouldCancel = details.localOffsetFromOrigin.dx < -72;
+    if (shouldCancel != _cancelPending) {
+      HapticFeedback.selectionClick();
+      setState(() => _cancelPending = shouldCancel);
+    }
+  }
+
+  Future<void> _endPushToTalk() async {
+    if (!_listening) return;
+    _recordTimer?.cancel();
+    if (_cancelPending) {
+      HapticFeedback.lightImpact();
+      setState(() {
+        _listening = false;
+        _transcribing = false;
+        _cancelPending = false;
+      });
+      await VoiceService.cancelListening();
+      _orb.play('neutral', ms: 100);
+      return;
+    }
+
+    HapticFeedback.selectionClick();
+    setState(() {
+      _listening = false;
+      _transcribing = true;
+      _cancelPending = false;
+    });
+    _orb.play('think', ms: 20000);
+
+    _transcribeTimeout?.cancel();
+    _transcribeTimeout = Timer(const Duration(seconds: 25), () {
+      if (mounted && _transcribing) {
+        setState(() => _transcribing = false);
+        _orb.play('neutral', ms: 100);
+      }
+    });
+
+    await VoiceService.stopListening();
+  }
+
+  Future<void> _cancelPushToTalk() async {
+    if (!_listening) return;
+    _recordTimer?.cancel();
+    setState(() {
+      _listening = false;
+      _transcribing = false;
+      _cancelPending = false;
+    });
+    await VoiceService.cancelListening();
+    _orb.play('neutral', ms: 100);
+  }
+
+  void _showHoldToTalkHint() {
+    if (_listening || _transcribing || _busy) return;
+    HapticFeedback.lightImpact();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Mantén presionado el micrófono para hablar'),
+          duration: Duration(milliseconds: 1400),
+          backgroundColor: Color(0xFF18181D),
+        ),
+      );
+  }
+
+  String _formatDuration(int totalSeconds) {
+    final m = totalSeconds ~/ 60;
+    final s = (totalSeconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
   }
 
   void _openProfile() {
@@ -576,15 +742,15 @@ class _ChatScreenState extends State<ChatScreen> {
           insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
           child: Container(
             width: 300,
-            constraints: const BoxConstraints(maxHeight: 340),
+            constraints: const BoxConstraints(maxHeight: 360),
             decoration: BoxDecoration(
-              color: const Color(0xFF0C0C0F),
+              color: const Color(0xFF0A0A0D),
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: const Color(0xFF222229)),
+              border: Border.all(color: const Color(0xFF232329)),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.5),
-                  blurRadius: 24,
+                  color: Colors.black.withOpacity(0.55),
+                  blurRadius: 28,
                   offset: const Offset(0, 12),
                 ),
               ],
@@ -597,18 +763,19 @@ class _ChatScreenState extends State<ChatScreen> {
                   child: Row(
                     children: [
                       const Text(
-                        'Voces de Orbit',
+                        'Voz de Orbit',
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
+                          letterSpacing: -0.2,
                         ),
                       ),
                       const Spacer(),
                       IconButton(
                         icon: const Icon(
                           Icons.close_rounded,
-                          color: Color(0xFF8E8E98),
+                          color: Color(0xFF8A8A96),
                           size: 20,
                         ),
                         padding: EdgeInsets.zero,
@@ -621,7 +788,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     ],
                   ),
                 ),
-                const Divider(color: Color(0xFF222229), height: 1),
+                const Divider(color: Color(0xFF232329), height: 1),
                 Flexible(
                   child: FutureBuilder<List<TtsVoice>>(
                     future: voicesFuture,
@@ -639,7 +806,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             margin: const EdgeInsets.symmetric(vertical: 2),
                             decoration: BoxDecoration(
                               color: selected
-                                  ? const Color(0xFF15151A)
+                                  ? const Color(0xFF16161B)
                                   : Colors.transparent,
                               borderRadius: BorderRadius.circular(14),
                             ),
@@ -665,7 +832,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                   ? const Text(
                                       'Local del dispositivo',
                                       style: TextStyle(
-                                        color: Color(0xFF8E8E98),
+                                        color: Color(0xFF8A8A96),
                                         fontSize: 11,
                                       ),
                                     )
@@ -738,7 +905,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                             ScaffoldMessenger.of(context).showSnackBar(
                                               SnackBar(
                                                 content: Text(err),
-                                                backgroundColor: const Color(0xFF1C1C21),
+                                                backgroundColor: const Color(0xFF18181D),
                                               ),
                                             );
                                           }
@@ -817,7 +984,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       top: 0,
                       left: 0,
                       right: 0,
-                      height: 130,
+                      height: 126,
                       child: IgnorePointer(
                         child: DecoratedBox(
                           decoration: BoxDecoration(
@@ -850,13 +1017,38 @@ class _ChatScreenState extends State<ChatScreen> {
     final limit = (p['daily_limit'] ?? 100).toString();
 
     return Drawer(
-      backgroundColor: const Color(0xFF09090C),
+      backgroundColor: const Color(0xFF070709),
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 6),
+              child: Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Text(
+                    'ORBIT',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 2.2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
               child: SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
@@ -875,7 +1067,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   },
                   icon: const Icon(Icons.add_rounded, size: 20),
                   label: const Text(
-                    'Nuevo chat',
+                    'Nueva conversación',
                     style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
                   ),
                 ),
@@ -885,7 +1077,7 @@ class _ChatScreenState extends State<ChatScreen> {
               dense: true,
               leading: const Icon(
                 Icons.picture_in_picture_alt_rounded,
-                color: Color(0xFF8E8E98),
+                color: Color(0xFF8A8A96),
                 size: 20,
               ),
               title: const Text(
@@ -896,20 +1088,22 @@ class _ChatScreenState extends State<ChatScreen> {
                 value: _overlayOn,
                 activeColor: Colors.black,
                 activeTrackColor: Colors.white,
+                inactiveThumbColor: const Color(0xFF8A8A96),
+                inactiveTrackColor: const Color(0xFF18181D),
                 onChanged: (_) => _toggleOverlay(),
               ),
               onTap: _toggleOverlay,
             ),
-            const Divider(color: Color(0xFF222229), height: 1),
+            const Divider(color: Color(0xFF1E1E24), height: 1),
             const Padding(
               padding: EdgeInsets.fromLTRB(18, 14, 18, 6),
               child: Text(
-                'CHATS',
+                'HISTORIAL',
                 style: TextStyle(
-                  color: Color(0xFF8E8E98),
-                  fontSize: 11,
+                  color: Color(0xFF8A8A96),
+                  fontSize: 10.5,
                   fontWeight: FontWeight.w600,
-                  letterSpacing: 1.0,
+                  letterSpacing: 1.4,
                 ),
               ),
             ),
@@ -917,8 +1111,8 @@ class _ChatScreenState extends State<ChatScreen> {
               child: _history.isEmpty
                   ? const Center(
                       child: Text(
-                        'Aún no hay chats',
-                        style: TextStyle(color: Color(0xFF8E8E98), fontSize: 14),
+                        'Sin conversaciones recientes',
+                        style: TextStyle(color: Color(0xFF8A8A96), fontSize: 13.5),
                       ),
                     )
                   : ListView.builder(
@@ -931,7 +1125,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           margin: const EdgeInsets.only(bottom: 2),
                           decoration: BoxDecoration(
                             color: selected
-                                ? const Color(0xFF15151A)
+                                ? const Color(0xFF16161B)
                                 : Colors.transparent,
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -956,14 +1150,14 @@ class _ChatScreenState extends State<ChatScreen> {
                             subtitle: Text(
                               _ago(c.updated),
                               style: const TextStyle(
-                                color: Color(0xFF8E8E98),
+                                color: Color(0xFF8A8A96),
                                 fontSize: 11.5,
                               ),
                             ),
                             trailing: IconButton(
                               icon: const Icon(
                                 Icons.delete_outline_rounded,
-                                color: Color(0xFF8E8E98),
+                                color: Color(0xFF8A8A96),
                                 size: 18,
                               ),
                               onPressed: () => _deleteChat(c),
@@ -974,7 +1168,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       },
                     ),
             ),
-            const Divider(color: Color(0xFF222229), height: 1),
+            const Divider(color: Color(0xFF1E1E24), height: 1),
             Padding(
               padding: const EdgeInsets.all(12),
               child: InkWell(
@@ -986,14 +1180,14 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF121216),
+                    color: const Color(0xFF111115),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFF222229)),
+                    border: Border.all(color: const Color(0xFF232329)),
                   ),
                   child: Row(
                     children: [
                       CircleAvatar(
-                        radius: 19,
+                        radius: 18,
                         backgroundColor: const Color(0xFF1C1C22),
                         backgroundImage:
                             picture.isNotEmpty ? NetworkImage(picture) : null,
@@ -1018,14 +1212,14 @@ class _ChatScreenState extends State<ChatScreen> {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: Colors.white,
-                                fontSize: 14,
+                                fontSize: 13.5,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                             Text(
                               '$plan · $remaining/$limit hoy',
                               style: const TextStyle(
-                                color: Color(0xFF8E8E98),
+                                color: Color(0xFF8A8A96),
                                 fontSize: 11.5,
                               ),
                             ),
@@ -1034,7 +1228,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       ),
                       const Icon(
                         Icons.settings_outlined,
-                        color: Color(0xFF8E8E98),
+                        color: Color(0xFF8A8A96),
                         size: 19,
                       ),
                     ],
@@ -1052,9 +1246,9 @@ class _ChatScreenState extends State<ChatScreen> {
     return AnimatedAlign(
       duration: const Duration(milliseconds: 500),
       curve: Curves.easeInOutCubic,
-      alignment: _isChatMode ? Alignment.topCenter : const Alignment(0, -0.35),
+      alignment: _isChatMode ? Alignment.topCenter : const Alignment(0, -0.34),
       child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(end: _isChatMode ? 112 : 150),
+        tween: Tween<double>(end: _isChatMode ? 108 : 154),
         duration: const Duration(milliseconds: 500),
         curve: Curves.easeInOutCubic,
         builder: (context, s, _) => OrbWidget(size: s, controller: _orb),
@@ -1064,62 +1258,63 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _buildTopBar() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           IconButton(
-            icon: const Icon(Icons.menu_rounded, color: Colors.white, size: 26),
+            icon: const Icon(Icons.menu_rounded, color: Colors.white, size: 24),
             onPressed: () => _scaffoldKey.currentState?.openDrawer(),
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              InkWell(
-                onTap: _toggleAutoRead,
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: _autoRead ? Colors.white : const Color(0xFF0C0C0F),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: _autoRead ? Colors.white : const Color(0xFF222229),
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0C0C0F),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: const Color(0xFF232329)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                InkWell(
+                  onTap: _toggleAutoRead,
+                  borderRadius: BorderRadius.circular(20),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: _autoRead ? Colors.white : Colors.transparent,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Icon(
+                      _autoRead ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                      color: _autoRead ? Colors.black : const Color(0xFF8A8A96),
+                      size: 18,
                     ),
                   ),
-                  child: Icon(
-                    _autoRead ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-                    color: _autoRead ? Colors.black : const Color(0xFF8E8E98),
-                    size: 19,
+                ),
+                const SizedBox(width: 2),
+                InkWell(
+                  onTap: _openCall,
+                  borderRadius: BorderRadius.circular(20),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    child: Icon(
+                      Icons.call_rounded,
+                      color: Color(0xFFD4D4DC),
+                      size: 18,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              InkWell(
-                onTap: _openCall,
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0C0C0F),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFF222229)),
-                  ),
-                  child: const Icon(
-                    Icons.call_rounded,
-                    color: Color(0xFFD4D4DC),
-                    size: 19,
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
           IconButton(
             tooltip: 'Estilo de Orbit',
             icon: const Icon(
               Icons.blur_circular_rounded,
               color: Colors.white,
-              size: 25,
+              size: 23,
             ),
             onPressed: _openOrbStyle,
           ),
@@ -1129,23 +1324,57 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _buildEmptyTexts() {
-    return const Align(
-      alignment: Alignment(0, 0.18),
+    return Align(
+      alignment: const Alignment(0, 0.24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0E0E12),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFF232329)),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.adjust_rounded,
+                  color: Colors.white,
+                  size: 13,
+                ),
+                SizedBox(width: 6),
+                Text(
+                  'ORBIT',
+                  style: TextStyle(
+                    color: Color(0xFFD4D4DC),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.8,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          const Text(
             '¿En qué te ayudo?',
             style: TextStyle(
               color: Colors.white,
-              fontSize: 26,
-              fontWeight: FontWeight.bold,
+              fontSize: 28,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.6,
             ),
           ),
-          SizedBox(height: 8),
-          Text(
-            'Toca al personaje para jugar o escribe abajo',
-            style: TextStyle(color: Color(0xFF8E8E98), fontSize: 15),
+          const SizedBox(height: 8),
+          const Text(
+            'Tu asistente en órbita, siempre listo',
+            style: TextStyle(
+              color: Color(0xFF8A8A96),
+              fontSize: 14.5,
+              letterSpacing: -0.1,
+            ),
           ),
         ],
       ),
@@ -1160,7 +1389,7 @@ class _ChatScreenState extends State<ChatScreen> {
       decoration: BoxDecoration(
         color: const Color(0xFF0C0C0F),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF222229)),
+        border: Border.all(color: const Color(0xFF232329)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1171,7 +1400,7 @@ class _ChatScreenState extends State<ChatScreen> {
               const SizedBox(width: 8),
               Text(
                 isFree
-                    ? 'Has alcanzado tu límite gratuito'
+                    ? 'Límite gratuito alcanzado'
                     : 'Límite de solicitudes alcanzado',
                 style: const TextStyle(
                   color: Colors.white,
@@ -1184,7 +1413,7 @@ class _ChatScreenState extends State<ChatScreen> {
           const SizedBox(height: 8),
           Text(
             isFree
-                ? 'Tus solicitudes gratuitas diarias se renuevan $resetText. También puedes mejorar tu plan para continuar al instante.'
+                ? 'Tus solicitudes diarias se renuevan $resetText. Puedes mejorar tu plan para continuar al instante.'
                 : 'Tu cuota actual se renueva $resetText.',
             style: const TextStyle(color: Color(0xFFD4D4DC), fontSize: 13.5, height: 1.4),
           ),
@@ -1216,13 +1445,13 @@ class _ChatScreenState extends State<ChatScreen> {
     return ListView.builder(
       controller: _scroll,
       itemCount: _messages.length + (showLoader ? 1 : 0),
-      padding: const EdgeInsets.fromLTRB(20, 132, 20, 10),
+      padding: const EdgeInsets.fromLTRB(18, 128, 18, 10),
       itemBuilder: (context, index) {
         if (index == _messages.length) {
           return Align(
             alignment: Alignment.centerLeft,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: _ThinkingIndicator(text: _statusText),
             ),
           );
@@ -1245,12 +1474,18 @@ class _ChatScreenState extends State<ChatScreen> {
         return Align(
           alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
           child: Container(
-            margin: const EdgeInsets.only(bottom: 16),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: EdgeInsets.symmetric(
+              horizontal: isUser ? 16 : 6,
+              vertical: isUser ? 11 : 4,
+            ),
+            constraints: BoxConstraints(
+              maxWidth: isUser ? MediaQuery.of(context).size.width * 0.8 : double.infinity,
+            ),
             decoration: BoxDecoration(
-              color: isUser ? const Color(0xFF15151A) : Colors.transparent,
+              color: isUser ? const Color(0xFF16161B) : Colors.transparent,
               borderRadius: BorderRadius.circular(20),
-              border: isUser ? Border.all(color: const Color(0xFF222229)) : null,
+              border: isUser ? Border.all(color: const Color(0xFF26262E)) : null,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1259,7 +1494,11 @@ class _ChatScreenState extends State<ChatScreen> {
                 isUser
                     ? Text(
                         shownText,
-                        style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.4),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15.5,
+                          height: 1.4,
+                        ),
                       )
                     : AiMarkdown(shownText),
                 if (!isUser && !isAnimating && !isStreamingThis && fullText != _errorText) ...[
@@ -1275,11 +1514,11 @@ class _ChatScreenState extends State<ChatScreen> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.copy_rounded, color: Color(0xFF8E8E98), size: 15),
+                              Icon(Icons.copy_rounded, color: Color(0xFF8A8A96), size: 14.5),
                               SizedBox(width: 4),
                               Text(
                                 'Copiar',
-                                style: TextStyle(color: Color(0xFF8E8E98), fontSize: 12),
+                                style: TextStyle(color: Color(0xFF8A8A96), fontSize: 12),
                               ),
                             ],
                           ),
@@ -1294,11 +1533,11 @@ class _ChatScreenState extends State<ChatScreen> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.volume_up_rounded, color: Color(0xFF8E8E98), size: 16),
+                              Icon(Icons.volume_up_rounded, color: Color(0xFF8A8A96), size: 15.5),
                               SizedBox(width: 4),
                               Text(
                                 'Escuchar',
-                                style: TextStyle(color: Color(0xFF8E8E98), fontSize: 12),
+                                style: TextStyle(color: Color(0xFF8A8A96), fontSize: 12),
                               ),
                             ],
                           ),
@@ -1317,71 +1556,364 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _buildComposer() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-      child: Container(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+      child: AnimatedContainer(
         key: _composerKey,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
         decoration: BoxDecoration(
-          color: const Color(0xFF0C0C0F),
-          borderRadius: BorderRadius.circular(30),
-          border: Border.all(color: const Color(0xFF222229)),
+          color: const Color(0xFF0D0D10),
+          borderRadius: BorderRadius.circular(32),
+          border: Border.all(
+            color: _listening
+                ? (_cancelPending
+                    ? const Color(0xFF4A4A54)
+                    : Colors.white.withOpacity(0.55))
+                : const Color(0xFF232329),
+            width: _listening ? 1.2 : 1.0,
+          ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.25),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            )
+              color: Colors.black.withOpacity(0.45),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
+            ),
           ],
         ),
         child: Row(
           children: [
-            IconButton(
-              icon: Icon(
-                _listening ? Icons.stop_circle_rounded : Icons.mic_rounded,
-                color: _listening ? Colors.white : const Color(0xFF8E8E98),
-              ),
-              onPressed: _toggleMic,
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              child: _listening
+                  ? Container(
+                      key: const ValueKey('rec_badge'),
+                      width: 38,
+                      height: 38,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: _cancelPending
+                            ? const Color(0xFF1C1C22)
+                            : const Color(0xFF18181E),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        _cancelPending
+                            ? Icons.delete_outline_rounded
+                            : Icons.mic_rounded,
+                        color: _cancelPending
+                            ? const Color(0xFF8A8A96)
+                            : Colors.white,
+                        size: 19,
+                      ),
+                    )
+                  : Material(
+                      key: const ValueKey('voice_btn'),
+                      color: const Color(0xFF17171C),
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: _transcribing ? null : _pickVoice,
+                        child: const SizedBox(
+                          width: 38,
+                          height: 38,
+                          child: Icon(
+                            Icons.graphic_eq_rounded,
+                            color: Color(0xFFD4D4DC),
+                            size: 19,
+                          ),
+                        ),
+                      ),
+                    ),
             ),
+            const SizedBox(width: 10),
             Expanded(
-              child: TextField(
-                controller: _controller,
-                style: const TextStyle(color: Colors.white),
-                decoration: const InputDecoration(
-                  hintText: 'Escribe un mensaje',
-                  hintStyle: TextStyle(color: Color(0xFF8E8E98)),
-                  border: InputBorder.none,
-                  isDense: true,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: child,
                 ),
-                onChanged: (_) => _lookAtComposer(),
-                onSubmitted: (_) => _sendMessage(),
+                child: _listening
+                    ? _buildRecordingBar()
+                    : _transcribing
+                        ? const _TranscribingBar(key: ValueKey('transcribing'))
+                        : TextField(
+                            key: const ValueKey('input_field'),
+                            controller: _controller,
+                            minLines: 1,
+                            maxLines: 4,
+                            textInputAction: TextInputAction.send,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                            ),
+                            decoration: const InputDecoration(
+                              hintText: 'Pregúntale a Orbit',
+                              hintStyle: TextStyle(
+                                color: Color(0xFF8A8A96),
+                                fontSize: 15,
+                              ),
+                              border: InputBorder.none,
+                              isDense: true,
+                              contentPadding: EdgeInsets.symmetric(vertical: 8),
+                            ),
+                            onChanged: (_) => _lookAtComposer(),
+                            onSubmitted: (_) => _sendMessage(),
+                          ),
               ),
             ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 110),
-              child: TextButton.icon(
-                onPressed: _pickVoice,
-                icon: const Icon(Icons.volume_up_rounded, color: Color(0xFF8E8E98), size: 18),
-                label: Text(
-                  VoiceService.voice.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Color(0xFF8E8E98), fontSize: 13),
-                ),
-              ),
-            ),
-            Container(
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-              ),
-              child: IconButton(
-                icon: const Icon(Icons.arrow_upward_rounded, color: Colors.black, size: 20),
-                onPressed: _sendMessage,
-              ),
-            ),
+            const SizedBox(width: 8),
+            _buildRightActionButton(),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildRecordingBar() {
+    return Row(
+      key: const ValueKey('recording_bar'),
+      children: [
+        _PulseDot(active: !_cancelPending),
+        const SizedBox(width: 8),
+        Text(
+          _formatDuration(_recordSeconds),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _cancelPending
+              ? const Text(
+                  'Suelta para cancelar',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Color(0xFF8A8A96),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                )
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: _waveLevels.map((lvl) {
+                    final h = 4.0 + (lvl * 18.0);
+                    return AnimatedContainer(
+                      duration: const Duration(milliseconds: 80),
+                      width: 2.4,
+                      height: h,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.45 + (lvl * 0.55)),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    );
+                  }).toList(),
+                ),
+        ),
+        if (!_cancelPending) ...[
+          const SizedBox(width: 8),
+          const Icon(
+            Icons.chevron_left_rounded,
+            color: Color(0xFF6B6B76),
+            size: 16,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildRightActionButton() {
+    final showSend = _hasText && !_listening && !_transcribing;
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 220),
+      switchInCurve: Curves.easeOutBack,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, anim) => ScaleTransition(
+        scale: Tween<double>(begin: 0.72, end: 1.0).animate(anim),
+        child: FadeTransition(
+          opacity: anim,
+          child: child,
+        ),
+      ),
+      child: showSend
+          ? Material(
+              key: const ValueKey('send_btn'),
+              color: Colors.white,
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: _busy ? null : () => _sendMessage(),
+                child: const SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: Icon(
+                    Icons.arrow_upward_rounded,
+                    color: Colors.black,
+                    size: 20,
+                  ),
+                ),
+              ),
+            )
+          : GestureDetector(
+              key: const ValueKey('mic_btn'),
+              onTap: _showHoldToTalkHint,
+              onLongPressStart: (_) => _startPushToTalk(),
+              onLongPressMoveUpdate: _updatePushToTalkMove,
+              onLongPressEnd: (_) => _endPushToTalk(),
+              onLongPressCancel: _cancelPushToTalk,
+              child: AnimatedScale(
+                scale: _listening ? 1.14 : 1.0,
+                duration: const Duration(milliseconds: 160),
+                curve: Curves.easeOutCubic,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: _listening
+                        ? (_cancelPending
+                            ? const Color(0xFF23232A)
+                            : Colors.white)
+                        : _transcribing
+                            ? const Color(0xFF1A1A20)
+                            : Colors.white,
+                    shape: BoxShape.circle,
+                    boxShadow: _listening && !_cancelPending
+                        ? [
+                            BoxShadow(
+                              color: Colors.white.withOpacity(0.18 + (_amplitude * 0.22)),
+                              blurRadius: 14,
+                              spreadRadius: 2,
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: _transcribing
+                      ? const Center(
+                          child: SizedBox(
+                            width: 17,
+                            height: 17,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          ),
+                        )
+                      : Icon(
+                          _cancelPending
+                              ? Icons.close_rounded
+                              : Icons.mic_rounded,
+                          color: _cancelPending
+                              ? const Color(0xFFD4D4DC)
+                              : Colors.black,
+                          size: 20,
+                        ),
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+class _PulseDot extends StatefulWidget {
+  final bool active;
+  const _PulseDot({required this.active});
+
+  @override
+  State<_PulseDot> createState() => _PulseDotState();
+}
+
+class _PulseDotState extends State<_PulseDot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: Tween<double>(begin: 0.35, end: 1.0).animate(_c),
+      child: Container(
+        width: 8,
+        height: 8,
+        decoration: BoxDecoration(
+          color: widget.active ? Colors.white : const Color(0xFF6B6B76),
+          shape: BoxShape.circle,
+        ),
+      ),
+    );
+  }
+}
+
+class _TranscribingBar extends StatefulWidget {
+  const _TranscribingBar({super.key});
+
+  @override
+  State<_TranscribingBar> createState() => _TranscribingBarState();
+}
+
+class _TranscribingBarState extends State<_TranscribingBar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        AnimatedBuilder(
+          animation: _c,
+          builder: (context, _) {
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: List.generate(4, (i) {
+                final phase = (_c.value * 2 * math.pi) - (i * 0.7);
+                final h = 5.0 + ((math.sin(phase) + 1) * 4.5);
+                return Container(
+                  width: 2.5,
+                  height: h,
+                  margin: const EdgeInsets.only(right: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.55 + ((math.sin(phase) + 1) * 0.22)),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                );
+              }),
+            );
+          },
+        ),
+        const SizedBox(width: 8),
+        const Text(
+          'Transcribiendo...',
+          style: TextStyle(
+            color: Color(0xFFD4D4DC),
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            letterSpacing: -0.1,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1416,7 +1948,7 @@ class _ThinkingIndicatorState extends State<_ThinkingIndicator>
           turns: _controller,
           child: const Icon(
             Icons.auto_awesome,
-            color: Color(0xFF8E8E98),
+            color: Color(0xFF8A8A96),
             size: 16,
           ),
         ),
@@ -1424,7 +1956,7 @@ class _ThinkingIndicatorState extends State<_ThinkingIndicator>
         Text(
           widget.text,
           style: const TextStyle(
-            color: Color(0xFF8E8E98),
+            color: Color(0xFF8A8A96),
             fontSize: 14,
             fontWeight: FontWeight.w500,
           ),
