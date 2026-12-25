@@ -123,6 +123,39 @@ jobs:
             find build_llama_$ABI -name "*.so" -exec cp {} android/app/src/main/jniLibs/$ABI/ \;
           done
 
+      - name: Cache whisper.cpp lib
+        id: cache-whisper
+        uses: actions/cache@v4
+        with:
+          path: android/app/src/main/jniLibs/arm64-v8a/liborbit_whisper.so
+          key: whisper-arm64-${{ runner.os }}-${{ hashFiles('android_patch/cpp_whisper/**') }}
+
+      - name: Build whisper.cpp
+        if: steps.cache-whisper.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/ggml-org/whisper.cpp.git whisper.cpp
+          NDK_DIR="${ANDROID_NDK_HOME:-$ANDROID_SDK_ROOT/ndk}"
+          if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR" ] || [ ! -f "$NDK_DIR/build/cmake/android.toolchain.cmake" ]; then
+            NDK_DIR=$(ls -d "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"/ndk/* | sort -V | tail -n 1)
+          fi
+          for ABI in arm64-v8a; do
+            cmake -S android_patch/cpp_whisper -B build_whisper_$ABI \
+              -DCMAKE_TOOLCHAIN_FILE="$NDK_DIR/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI=$ABI \
+              -DANDROID_PLATFORM=android-30 \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DBUILD_SHARED_LIBS=OFF \
+              -DGGML_OPENMP=OFF \
+              -DGGML_NATIVE=OFF \
+              -DWHISPER_BUILD_TESTS=OFF \
+              -DWHISPER_BUILD_EXAMPLES=OFF \
+              -DWHISPER_BUILD_SERVER=OFF \
+              -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,max-page-size=16384"
+            cmake --build build_whisper_$ABI -j$(nproc)
+            mkdir -p android/app/src/main/jniLibs/$ABI
+            cp build_whisper_$ABI/liborbit_whisper.so android/app/src/main/jniLibs/$ABI/
+          done
+
       - run: flutter pub get
       - run: flutter pub run flutter_launcher_icons
       - run: flutter build apk --release
