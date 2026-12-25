@@ -28,6 +28,7 @@ class VoiceService {
 
   static TtsVoice voice = ttsVoices[2];
   static bool isListening = false;
+  static bool isTranscribing = false;
   static bool _isSpeaking = false;
   static int _speakSession = 0;
   static int _listenSession = 0;
@@ -133,20 +134,25 @@ class VoiceService {
     required Function(String, bool) onResult,
     Function(String)? onError,
     Function(String)? onStatus,
+    Function(double)? onAmplitude,
     Function()? onStop,
+    bool pushToTalk = true,
+    String language = 'auto',
   }) async {
-    if (isListening) {
-      await stopListening();
+    if (isListening || isTranscribing) {
+      await cancelListening();
     }
     await stop();
     final listenSession = ++_listenSession;
     _onStopCallback = onStop;
+    isTranscribing = false;
     onStatus?.call('preparando');
 
     final ready = await _initWhisper(onError);
     if (listenSession != _listenSession) return false;
     if (!ready) {
       isListening = false;
+      isTranscribing = false;
       onStatus?.call('error');
       _onStopCallback?.call();
       _onStopCallback = null;
@@ -157,22 +163,38 @@ class VoiceService {
     _eventSub = _whisperEvents.receiveBroadcastStream().listen((event) {
       if (listenSession != _listenSession || event is! Map) return;
       final type = (event['type'] ?? '').toString();
-      if (type == 'status') {
+      if (type == 'amplitude') {
+        final rawAmp = event['amplitude'];
+        if (rawAmp is num) {
+          onAmplitude?.call(rawAmp.toDouble().clamp(0.0, 1.0));
+        }
+      } else if (type == 'status') {
         final st = (event['text'] ?? '').toString();
+        if (st == 'transcribing') {
+          isListening = false;
+          isTranscribing = true;
+        } else if (st == 'listening') {
+          isListening = true;
+          isTranscribing = false;
+        }
         onStatus?.call(st);
       } else if (type == 'final') {
         final text = (event['text'] ?? '').toString().trim();
         isListening = false;
+        isTranscribing = false;
         _eventSub?.cancel();
         _eventSub = null;
         if (text.isNotEmpty) {
           onResult(text, true);
+        } else {
+          onResult('', true);
         }
         _onStopCallback?.call();
         _onStopCallback = null;
       } else if (type == 'error') {
         final err = (event['error'] ?? 'Error de voz').toString();
         isListening = false;
+        isTranscribing = false;
         _eventSub?.cancel();
         _eventSub = null;
         onError?.call(err);
@@ -183,19 +205,23 @@ class VoiceService {
 
     try {
       final started = await _whisperChannel.invokeMethod<bool>('startListening', {
-        'language': 'auto',
+        'language': language,
+        'pushToTalk': pushToTalk,
       });
       if (listenSession != _listenSession || started != true) {
         await _eventSub?.cancel();
         _eventSub = null;
         isListening = false;
+        isTranscribing = false;
         return false;
       }
       isListening = true;
+      isTranscribing = false;
       onStatus?.call('listening');
       return true;
     } catch (e) {
       isListening = false;
+      isTranscribing = false;
       await _eventSub?.cancel();
       _eventSub = null;
       onError?.call(e.toString());
@@ -206,10 +232,19 @@ class VoiceService {
   }
 
   static Future<void> stopListening() async {
-    _listenSession++;
+    if (!isListening) return;
     isListening = false;
     try {
       await _whisperChannel.invokeMethod('stopListening');
+    } catch (_) {}
+  }
+
+  static Future<void> cancelListening() async {
+    _listenSession++;
+    isListening = false;
+    isTranscribing = false;
+    try {
+      await _whisperChannel.invokeMethod('cancelListening');
     } catch (_) {}
     await _eventSub?.cancel();
     _eventSub = null;
@@ -355,8 +390,8 @@ class VoiceService {
     Function()? onEnd,
     Function(String)? onError,
   }) async {
-    if (isListening) {
-      await stopListening();
+    if (isListening || isTranscribing) {
+      await cancelListening();
     }
     await stop();
 
