@@ -440,9 +440,12 @@ class OrbitAssistActivity : FlutterActivity() {
             }
         }
 
-        val llamaBridge = (application as MainApplication).llamaBridge
-        MethodChannel(messenger, "orbit/llm").setMethodCallHandler(llamaBridge)
-        EventChannel(messenger, "orbit/llm_events").setStreamHandler(llamaBridge)
+        val app = application as MainApplication
+        MethodChannel(messenger, "orbit/llm").setMethodCallHandler(app.llamaBridge)
+        EventChannel(messenger, "orbit/llm_events").setStreamHandler(app.llamaBridge)
+
+        MethodChannel(messenger, "orbit/whisper").setMethodCallHandler(app.whisperBridge)
+        EventChannel(messenger, "orbit/whisper_events").setStreamHandler(app.whisperBridge)
 
         val channel = MethodChannel(messenger, "orbit/assistant")
         assistChannel = channel
