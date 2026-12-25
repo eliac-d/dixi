@@ -1,4 +1,3 @@
-
 package com.tuapp.asistente
 
 import com.tuapp.asistente.actions.HardwareActions
@@ -9,7 +8,6 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
-
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -59,9 +57,12 @@ class MainActivity : FlutterActivity() {
 
         EventChannel(messenger, "orbit/download_events").setStreamHandler(ModelDownloader)
 
-        val llamaBridge = (application as MainApplication).llamaBridge
-        MethodChannel(messenger, "orbit/llm").setMethodCallHandler(llamaBridge)
-        EventChannel(messenger, "orbit/llm_events").setStreamHandler(llamaBridge)
+        val app = application as MainApplication
+        MethodChannel(messenger, "orbit/llm").setMethodCallHandler(app.llamaBridge)
+        EventChannel(messenger, "orbit/llm_events").setStreamHandler(app.llamaBridge)
+
+        MethodChannel(messenger, "orbit/whisper").setMethodCallHandler(app.whisperBridge)
+        EventChannel(messenger, "orbit/whisper_events").setStreamHandler(app.whisperBridge)
     }
 
     override fun onResume() {
