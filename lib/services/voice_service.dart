@@ -1,48 +1,29 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
-import 'package:archive/archive.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:vosk_flutter_2/vosk_flutter_2.dart';
 import 'api_service.dart';
-
-Future<void> _extractZipInIsolate(Map args) async {
-  final Uint8List bytes = args['bytes'];
-  final String destPath = args['destPath'];
-  final archive = ZipDecoder().decodeBytes(bytes);
-  for (final file in archive) {
-    final filePath = '$destPath/${file.name}';
-    if (file.isFile) {
-      final outFile = File(filePath);
-      await outFile.create(recursive: true);
-      await outFile.writeAsBytes(file.content as List<int>);
-    } else {
-      await Directory(filePath).create(recursive: true);
-    }
-  }
-}
 
 class VoiceService {
   static const String _modelUrl =
-      'https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip';
-  static const String _modelFolder = 'vosk-model-small-es-0.42';
+      'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin';
+  static const String _modelFile = 'ggml-base-q5_1.bin';
   static const String _voicePrefKey = 'orbit_selected_voice';
+
+  static const MethodChannel _whisperChannel = MethodChannel('orbit/whisper');
+  static const EventChannel _whisperEvents = EventChannel('orbit/whisper_events');
 
   static final AudioPlayer _player = AudioPlayer();
   static final FlutterTts _fallbackTts = FlutterTts();
-  static final VoskFlutterPlugin _vosk = VoskFlutterPlugin.instance();
 
-  static Model? _model;
-  static Recognizer? _recognizer;
-  static SpeechService? _speechService;
-  static StreamSubscription? _partialSub;
-  static StreamSubscription? _resultSub;
+  static StreamSubscription? _eventSub;
   static Future<String?>? _prepareFuture;
+  static bool _modelLoaded = false;
   static Function()? _onStopCallback;
 
   static TtsVoice voice = ttsVoices[2];
@@ -90,49 +71,58 @@ class VoiceService {
   static Future<String?> _ensureModelReady() async {
     try {
       final supportDir = await getApplicationSupportDirectory();
-      final modelDir = Directory('${supportDir.path}/$_modelFolder');
-      final checkFile = File('${modelDir.path}/conf/model.conf');
-      if (await checkFile.exists()) {
-        return modelDir.path;
+      final modelFile = File('${supportDir.path}/$_modelFile');
+      if (await modelFile.exists() && await modelFile.length() > 10 * 1024 * 1024) {
+        return modelFile.path;
       }
 
-      final response = await http.get(Uri.parse(_modelUrl));
-      if (response.statusCode != 200) {
-        _prepareFuture = null;
-        return null;
+      final tempFile = File('${supportDir.path}/$_modelFile.part');
+      final client = http.Client();
+      try {
+        final req = http.Request('GET', Uri.parse(_modelUrl));
+        final res = await client.send(req);
+        if (res.statusCode != 200) {
+          _prepareFuture = null;
+          return null;
+        }
+        final sink = tempFile.openWrite();
+        await res.stream.pipe(sink);
+        await sink.close();
+      } finally {
+        client.close();
       }
 
-      await compute(_extractZipInIsolate, {
-        'bytes': response.bodyBytes,
-        'destPath': supportDir.path,
-      });
-
-      if (await checkFile.exists()) {
-        return modelDir.path;
+      if (await tempFile.exists() && await tempFile.length() > 10 * 1024 * 1024) {
+        if (await modelFile.exists()) {
+          await modelFile.delete();
+        }
+        await tempFile.rename(modelFile.path);
+        return modelFile.path;
       }
       _prepareFuture = null;
       return null;
-    } catch (e) {
+    } catch (_) {
       _prepareFuture = null;
       return null;
     }
   }
 
-  static Future<bool> _initVosk(Function(String)? onError) async {
-    if (_speechService != null) return true;
+  static Future<bool> _initWhisper(Function(String)? onError) async {
+    if (_modelLoaded) return true;
     final modelPath = await prepareModel();
     if (modelPath == null) {
-      onError?.call('Descargando modelo de voz, intenta de nuevo en unos segundos.');
+      onError?.call('Descargando modelo Whisper, intenta de nuevo en unos segundos.');
       return false;
     }
     try {
-      _model ??= await _vosk.createModel(modelPath);
-      _recognizer ??= await _vosk.createRecognizer(
-        model: _model!,
-        sampleRate: 16000,
-      );
-      _speechService ??= await _vosk.initSpeechService(_recognizer!);
-      return true;
+      final ok = await _whisperChannel.invokeMethod<bool>('loadModel', {
+        'path': modelPath,
+      });
+      _modelLoaded = ok == true;
+      if (!_modelLoaded) {
+        onError?.call('No se pudo cargar el modelo Whisper.');
+      }
+      return _modelLoaded;
     } catch (e) {
       onError?.call(e.toString());
       return false;
@@ -153,9 +143,9 @@ class VoiceService {
     _onStopCallback = onStop;
     onStatus?.call('preparando');
 
-    final ready = await _initVosk(onError);
+    final ready = await _initWhisper(onError);
     if (listenSession != _listenSession) return false;
-    if (!ready || _speechService == null) {
+    if (!ready) {
       isListening = false;
       onStatus?.call('error');
       _onStopCallback?.call();
@@ -163,36 +153,42 @@ class VoiceService {
       return false;
     }
 
-    await _partialSub?.cancel();
-    await _resultSub?.cancel();
-
-    _partialSub = _speechService!.onPartial().listen((raw) {
-      if (!isListening || listenSession != _listenSession) return;
-      try {
-        final decoded = jsonDecode(raw);
-        final partial = (decoded['partial'] ?? '').toString().trim();
-        if (partial.isNotEmpty) {
-          onResult(partial, false);
-        }
-      } catch (_) {}
-    });
-
-    _resultSub = _speechService!.onResult().listen((raw) async {
-      if (!isListening || listenSession != _listenSession) return;
-      try {
-        final decoded = jsonDecode(raw);
-        final text = (decoded['text'] ?? '').toString().trim();
+    await _eventSub?.cancel();
+    _eventSub = _whisperEvents.receiveBroadcastStream().listen((event) {
+      if (listenSession != _listenSession || event is! Map) return;
+      final type = (event['type'] ?? '').toString();
+      if (type == 'status') {
+        final st = (event['text'] ?? '').toString();
+        onStatus?.call(st);
+      } else if (type == 'final') {
+        final text = (event['text'] ?? '').toString().trim();
+        isListening = false;
+        _eventSub?.cancel();
+        _eventSub = null;
         if (text.isNotEmpty) {
-          await stopListening();
           onResult(text, true);
         }
-      } catch (_) {}
+        _onStopCallback?.call();
+        _onStopCallback = null;
+      } else if (type == 'error') {
+        final err = (event['error'] ?? 'Error de voz').toString();
+        isListening = false;
+        _eventSub?.cancel();
+        _eventSub = null;
+        onError?.call(err);
+        _onStopCallback?.call();
+        _onStopCallback = null;
+      }
     });
 
     try {
-      await _speechService!.start();
-      if (listenSession != _listenSession) {
-        await _speechService?.stop();
+      final started = await _whisperChannel.invokeMethod<bool>('startListening', {
+        'language': 'auto',
+      });
+      if (listenSession != _listenSession || started != true) {
+        await _eventSub?.cancel();
+        _eventSub = null;
+        isListening = false;
         return false;
       }
       isListening = true;
@@ -200,6 +196,8 @@ class VoiceService {
       return true;
     } catch (e) {
       isListening = false;
+      await _eventSub?.cancel();
+      _eventSub = null;
       onError?.call(e.toString());
       _onStopCallback?.call();
       _onStopCallback = null;
@@ -210,13 +208,11 @@ class VoiceService {
   static Future<void> stopListening() async {
     _listenSession++;
     isListening = false;
-    await _partialSub?.cancel();
-    await _resultSub?.cancel();
-    _partialSub = null;
-    _resultSub = null;
     try {
-      await _speechService?.stop();
+      await _whisperChannel.invokeMethod('stopListening');
     } catch (_) {}
+    await _eventSub?.cancel();
+    _eventSub = null;
     _onStopCallback?.call();
     _onStopCallback = null;
   }
@@ -225,6 +221,8 @@ class VoiceService {
     return text
         .replaceAll(RegExp(r'```[\s\S]*?```'), '')
         .replaceAll(RegExp(r'`[^`]*`'), '')
+        .replaceAll(RegExp(r'!\[[^\]]*\]\([^\)]+\)'), '')
+        .replaceAll(RegExp(r'\[(?:file://|https?://)[^\]]+\]'), '')
         .replaceAll(RegExp(r'\[([^\]]+)\]\([^\)]+\)'), r'$1')
         .replaceAll(
           RegExp(
